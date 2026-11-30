@@ -47,3 +47,17 @@ export function employeeRefFromTexts(texts: string[]): EmployeeCardRef | null {
   }
   return null;
 }
+
+/** Byte UTF-8 sebuah string (tanpa TextEncoder agar aman di semua runtime). */
+function utf8Length(s: string): number {
+  return encodeURIComponent(s).replace(/%[0-9A-F]{2}/gi, 'x').length;
+}
+
+/**
+ * Ukuran pesan NDEF berisi satu Text Record (sama dengan `Ndef.encodeMessage([Ndef.textRecord(text, lang)])`):
+ * header 1 + panjang tipe 1 + panjang payload 1 (short record) atau 4 + tipe "T" 1 + status 1 + bahasa + teks.
+ */
+export function ndefTextMessageSize(text: string, lang = 'id'): number {
+  const payload = 1 + lang.length + utf8Length(text);
+  return 3 + (payload > 255 ? 3 : 0) + 1 + payload;
+}

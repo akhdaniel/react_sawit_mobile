@@ -78,7 +78,7 @@
       [
         "react-native-nfc-manager",
         {
-          "nfcPermission": "NFC dipakai untuk membaca kartu pekerja.",
+          "nfcPermission": "NFC dipakai untuk membaca kartu pekerja serta membaca dan menulis tag tiket panen.",
           "selectIdentifiers": [],
           "systemCodes": [],
           "includeNdefEntitlement": false
