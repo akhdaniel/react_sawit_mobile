@@ -10,6 +10,7 @@ import {
   MASTER_ENTITY_NAMES,
   masterResponseSchema,
   presentWorkersResponseSchema,
+  summaryResponseSchema,
   transactionsResponseSchema,
   verificationsResponseSchema,
   transactionStatusResponseSchema,
@@ -623,6 +624,27 @@ describe('approval & heartbeat', () => {
     assert.equal(after.items.length, 0);
 
     assert.equal((await call('GET', '/approvals', undefined, mandor.access_token)).status, 403);
+  });
+
+  it('ringkasan harian: asisten & manajer, hanya afdeling sendiri; peran lain ditolak', async () => {
+    const mandor = await login('mandor.panen');
+    const flagged = checkIn(mandor.user.id, 3, 3, { outside_afdeling: true });
+    await call('POST', '/transactions', { items: [checkIn(mandor.user.id, 2, 2), flagged, ticket(mandor.user.id, 2)] }, mandor.access_token);
+
+    const asisten = await login('asisten');
+    const s = summaryResponseSchema.parse((await call('GET', `/summary?date=${today}&afdeling_id=1`, undefined, asisten.access_token)).json);
+    assert.deepEqual(
+      { tickets: s.production.tickets, bunches: s.production.bunches, present: s.attendance.present, approvals: s.pending.approvals },
+      { tickets: 1, bunches: 10, present: 2, approvals: 1 },
+    );
+    assert.equal((await call('GET', `/summary?date=${today}&afdeling_id=2`, undefined, asisten.access_token)).status, 403);
+    assert.equal((await call('GET', '/summary?afdeling_id=1', undefined, asisten.access_token)).status, 400);
+
+    const manajer = await login('manajer');
+    assert.deepEqual(manajer.user.roles, ['manajer']);
+    const m = summaryResponseSchema.parse((await call('GET', `/summary?date=${today}&afdeling_id=2`, undefined, manajer.access_token)).json);
+    assert.equal(m.production.tickets, 0);
+    assert.equal((await call('GET', `/summary?date=${today}&afdeling_id=1`, undefined, mandor.access_token)).status, 403);
   });
 
   it('transaksi dengan waktu perangkat (anchor hilang) diberi flag untrusted_time', async () => {

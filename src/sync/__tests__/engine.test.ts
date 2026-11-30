@@ -4,6 +4,7 @@ import { pendingInbox } from '@/db/repositories/approval';
 import { pendingFertilizationVerifications, pendingVerifications } from '@/db/repositories/verification';
 import { applyMasterChanges, getCursor } from '@/db/repositories/master';
 import { serverPresence } from '@/db/repositories/presence';
+import { cachedSummary, summaryDates } from '@/db/repositories/summary';
 import { getMeta } from '@/db/repositories/meta';
 import { attendance, block, harvestTicket, photo, workPlan } from '@/db/schema';
 import { AuthRequiredError } from '@/sync/api-client';
@@ -11,7 +12,7 @@ import type { FertilizationVerificationItem, MasterResponse, VerificationItem } 
 import { runSync, syncNow, type SyncApi, type SyncDeps } from '@/sync/engine';
 import { ApiError, NetworkError } from '@/sync/http';
 import { createTestDb } from '@/test/db';
-import { attendanceRow, harvestTicketRow, photoRow } from '@/test/fixtures';
+import { attendanceRow, harvestTicketRow, photoRow, summaryResponse } from '@/test/fixtures';
 
 const ST = '2026-10-18T09:00:00.000Z';
 const blk = (id: number) => ({ id, code: `B${id}`, afdeling_id: 1, ha: 30, planting_year: 2010, status: 'TM' as const, bjr_kg: 18.5, polygon_geojson: null });
@@ -100,6 +101,10 @@ function fakeApi(over: Partial<SyncApi> = {}) {
       calls.push(`presence:${date}`);
       return { items: [{ employee_id: 31, gang_id: 4, att_status: 'hadir' as const, checked_out: false }] };
     },
+    async getSummary(afd, date) {
+      calls.push(`summary:${afd}:${date}`);
+      return summaryResponse(afd, date);
+    },
     ...over,
   };
   return { api, calls };
@@ -130,7 +135,7 @@ describe('runSync', () => {
     const r = await runSync(deps(db, api, { onStep: (s) => steps.push(s) }));
 
     expect(r.ok).toBe(true);
-    expect(steps).toEqual(['push', 'photos', 'status', 'master', 'workplan', 'approvals', 'verifications', 'presence', 'heartbeat']);
+    expect(steps).toEqual(['push', 'photos', 'status', 'master', 'workplan', 'approvals', 'verifications', 'presence', 'summary', 'heartbeat']);
     expect(calls).toEqual(['push:2', 'photo', 'status:2', 'master:', 'workplan:2026-10-18', 'heartbeat:0']);
     expect(r.push).toMatchObject({ sent: 2, accepted: 2 });
     expect(db.select().from(attendance).get()?.status).toBe('accepted');
@@ -183,6 +188,41 @@ describe('runSync', () => {
     expect(r2.errors).toEqual([]);
     // Cache terakhir tetap dipakai.
     expect([...serverPresence(db, '2026-10-18').keys()]).toEqual([31]);
+  });
+
+  it('ringkasan harian hari ini & kemarin per afdeling disimpan; cache lama dibuang; 404 tidak dianggap gagal', async () => {
+    const { db } = createTestDb();
+    const { api, calls } = fakeApi();
+    // Cache 10 hari lalu harus terbuang (simpan maksimal 7 hari).
+    await runSync(deps(db, api, { summaryAfdelingIds: [1], workDate: () => '2026-10-08' }));
+    const r = await runSync(deps(db, api, { summaryAfdelingIds: [1, 2] }));
+    expect(r.errors).toEqual([]);
+    expect(calls.filter((c) => c.startsWith('summary:'))).toEqual([
+      'summary:1:2026-10-08',
+      'summary:1:2026-10-07',
+      'summary:1:2026-10-18',
+      'summary:1:2026-10-17',
+      'summary:2:2026-10-18',
+      'summary:2:2026-10-17',
+    ]);
+    expect(summaryDates(db, 1)).toEqual(['2026-10-18', '2026-10-17']);
+    expect(cachedSummary(db, 2, '2026-10-18')).toEqual({ data: summaryResponse(2, '2026-10-18'), fetchedAt: ST });
+
+    const old = fakeApi({
+      getSummary: async () => {
+        throw new ApiError(404, 'not_found', 'Not Found');
+      },
+    });
+    const r2 = await runSync(deps(db, old.api, { summaryAfdelingIds: [1] }));
+    expect(r2.errors).toEqual([]);
+    expect(summaryDates(db, 1)).toEqual(['2026-10-18', '2026-10-17']);
+  });
+
+  it('tanpa afdeling ringkasan: /summary tidak dipanggil', async () => {
+    const { db } = createTestDb();
+    const { api, calls } = fakeApi();
+    await runSync(deps(db, api));
+    expect(calls.some((c) => c.startsWith('summary:'))).toBe(false);
   });
 
   it('peran lain: antrean verifikasi tidak ditarik', async () => {

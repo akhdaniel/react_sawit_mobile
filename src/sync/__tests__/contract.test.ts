@@ -10,9 +10,10 @@ import {
   transactionsRequestSchema,
   txMetaSchema,
   txPayloadSchemas,
+  summaryResponseSchema,
   type TxItem,
 } from '@/sync/contract';
-import { uuid } from '@/test/fixtures';
+import { summaryResponse, uuid } from '@/test/fixtures';
 
 const columnNames = (t: SQLiteTable) => Object.values(getTableColumns(t)).map((c) => c.name).sort();
 const shapeKeys = (s: z.ZodType) => {
@@ -106,5 +107,18 @@ describe('validasi transaksi', () => {
     expect(txPayloadSchemas.attendance.safeParse(att).success).toBe(false);
     const asg = { work_date: '2026-10-18', work_plan_id: null, unplanned_reason: ' ', activity_id: 1, block_id: 1, employee_ids: [1] };
     expect(txPayloadSchemas.assignment.safeParse(asg).success).toBe(false);
+  });
+});
+
+describe('ringkasan harian (GET /summary)', () => {
+  it('menerima respons lengkap dan respons server tanpa modul inspeksi', () => {
+    expect(summaryResponseSchema.safeParse(summaryResponse()).success).toBe(true);
+    const bare = summaryResponse(1, '2026-10-18', { quality: null, findings: null, plan: { target_bunch: 0, target_ha: 0, taksasi_kg: null } });
+    expect(summaryResponseSchema.safeParse(bare).success).toBe(true);
+  });
+  it('menolak angka negatif dan skor di atas 100', () => {
+    expect(summaryResponseSchema.safeParse(summaryResponse(1, '2026-10-18', { restan: { bunches: -1, bunches_7d: 0 } })).success).toBe(false);
+    const q = { inspections: 1, avg_score_pct: 101, failed: 0 };
+    expect(summaryResponseSchema.safeParse(summaryResponse(1, '2026-10-18', { quality: q })).success).toBe(false);
   });
 });

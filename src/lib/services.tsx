@@ -198,6 +198,10 @@ function createServices(db: AppDatabase): AppServices {
           const roles = useSession.getState().user?.roles ?? [];
           return canAccess('attendance', roles) || roles.includes('asisten');
         })(),
+        summaryAfdelingIds: (() => {
+          const u = useSession.getState().user;
+          return u && canAccess('summary', u.roles) ? u.afdeling_ids : [];
+        })(),
       });
       useSync.getState().setResult(result);
       return result;

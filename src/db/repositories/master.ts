@@ -7,6 +7,7 @@ import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { MasterChanges, MasterRecord } from '../../sync/contract';
 import {
   approvalInbox,
+  dailySummary,
   fertilizationVerificationQueue,
   maintenanceVerificationQueue,
   MASTER_ENTITIES,
@@ -129,6 +130,7 @@ export function resetServerData(db: AppDatabase): void {
     tx.delete(fertilizationVerificationQueue).run();
     tx.delete(maintenanceVerificationQueue).run();
     tx.delete(presentWorker).run();
+    tx.delete(dailySummary).run();
   });
 }
 

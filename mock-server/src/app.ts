@@ -192,17 +192,22 @@ export function createApp(store: Store) {
   });
 
   // ---- Approval ----------------------------------------------------------
+  /** Transaksi berflag yang belum diputuskan di afdeling-afdeling ini. */
+  const awaitingApproval = (afdelingIds: readonly number[]) => {
+    const decided = new Set([...store.decisions.values()].map((d) => d.targetUuid));
+    return [...store.transactions.values()]
+      .filter((t) => t.status === 'accepted' && t.flags.some((f) => !INFO_FLAGS.has(f)) && !decided.has(t.item.mobile_uuid))
+      .filter((t) => {
+        const afd = afdelingOf(store, t.item);
+        return afd != null && afdelingIds.includes(afd);
+      });
+  };
+
   api.get('/approvals', requireAuth, (req, res) => {
     const { user } = (req as Authed).session;
     if (!user.roles.includes('asisten')) throw new HttpError(403, 'forbidden', 'hanya asisten');
     const afdelingId = req.query.afdeling_id ? Number(req.query.afdeling_id) : undefined;
-    const decided = new Set([...store.decisions.values()].map((d) => d.targetUuid));
-    const items = [...store.transactions.values()]
-      .filter((t) => t.status === 'accepted' && t.flags.some((f) => !INFO_FLAGS.has(f)) && !decided.has(t.item.mobile_uuid))
-      .filter((t) => {
-        const afd = afdelingOf(store, t.item);
-        return afd != null && user.afdeling_ids.includes(afd) && (afdelingId == null || afd === afdelingId);
-      })
+    const items = awaitingApproval(afdelingId == null ? user.afdeling_ids : user.afdeling_ids.filter((a) => a === afdelingId))
       .map((t) => ({ target_uuid: t.item.mobile_uuid, target_type: t.item.type, summary: summarize(t.item), flags: t.flags }));
     res.json({ items });
   });
@@ -220,6 +225,51 @@ export function createApp(store: Store) {
       return { mobile_uuid: d.mobile_uuid, status: 'accepted' as const, reason: null };
     });
     res.json({ results });
+  });
+
+  // ---- Ringkasan harian --------------------------------------------------
+  // Versi sederhana dari ERP: produksi, rencana, HK, dan antrean persetujuan dari transaksi HP; restan, timbang,
+  // perawatan, mutu, dan temuan tidak dihitung di mock (nol/kosong).
+  api.get('/summary', requireAuth, (req, res) => {
+    const { user } = (req as Authed).session;
+    if (!user.roles.some((r) => r === 'asisten' || r === 'manajer')) throw new HttpError(403, 'forbidden', 'hanya asisten atau manajer');
+    const date = parse(isoDate, req.query.date);
+    const afdelingId = Number(req.query.afdeling_id);
+    if (!Number.isInteger(afdelingId)) throw new HttpError(400, 'validation_error', 'afdeling_id wajib angka');
+    if (!user.afdeling_ids.includes(afdelingId)) throw new HttpError(403, 'forbidden', 'afdeling di luar akses pengguna');
+    const inAfd = (item: TxItem) => afdelingOf(store, item) === afdelingId;
+    const tickets = store.acceptedOfType('harvest_ticket').filter((t) => t.payload.work_date === date && inAfd(t));
+    const plans = store
+      .listMaster<{ date: string; afdeling_id: number; target_bunch: number; target_ha: number }>('work_plan')
+      .filter((w) => w.date === date && w.afdeling_id === afdelingId);
+    const checkIns = effectiveCheckIns(store, date).filter(inAfd);
+    const p = (t: (typeof tickets)[number]) => t.payload;
+    res.json({
+      date,
+      afdeling_id: afdelingId,
+      production: {
+        tickets: tickets.length,
+        harvesters: new Set(tickets.map((t) => p(t).harvester_employee_id)).size,
+        bunches: tickets.reduce((n, t) => n + p(t).ripe + p(t).unripe + p(t).rotten + p(t).long_stalk, 0),
+        est_kg: tickets.reduce((n, t) => n + p(t).est_kg, 0),
+        net_kg: 0,
+      },
+      plan: {
+        target_bunch: plans.reduce((n, w) => n + w.target_bunch, 0),
+        target_ha: plans.reduce((n, w) => n + w.target_ha, 0),
+        taksasi_kg: null,
+      },
+      restan: { bunches: 0, bunches_7d: 0 },
+      attendance: {
+        present: checkIns.filter((a) => a.payload.att_status === 'hadir' || a.payload.att_status === 'terlambat').length,
+        late: checkIns.filter((a) => a.payload.att_status === 'terlambat').length,
+        absent: checkIns.filter((a) => a.payload.att_status === 'mangkir').length,
+      },
+      upkeep: { fertilization_tickets: 0, fertilizer_kg: 0, maintenance_tickets: 0, maintenance_hk: 0 },
+      pending: { approvals: awaitingApproval([afdelingId]).length, unverified_tickets: 0 },
+      quality: null,
+      findings: null,
+    });
   });
 
   // ---- Kehadiran hari ini ------------------------------------------------

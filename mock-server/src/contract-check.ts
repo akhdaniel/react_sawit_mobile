@@ -8,7 +8,7 @@
  *   XSM_LOGIN=... XSM_PASSWORD=... npm run contract-check -- --base https://erp.example.com/xsm/v1
  *       Panggil server sungguhan dengan akun HP (kredensial hanya dari environment, tidak dicetak) dan validasi
  *       semua endpoint baca yang dipakai HP: auth, refresh, master (semua halaman), workplan, status, kehadiran,
- *       verifikasi/approval sesuai peran, heartbeat, dan format error.
+ *       verifikasi/approval/ringkasan sesuai peran, heartbeat, dan format error.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,7 @@ import {
   masterResponseSchema,
   photoUploadResponseSchema,
   presentWorkersResponseSchema,
+  summaryResponseSchema,
   transactionsResponseSchema,
   transactionStatusResponseSchema,
   verificationsResponseSchema,
@@ -43,6 +44,7 @@ export const SCHEMAS: Record<string, z.ZodType> = {
   approvalsPostResponse: approvalsPostResponseSchema,
   verificationsResponse: verificationsResponseSchema,
   presentWorkersResponse: presentWorkersResponseSchema,
+  summaryResponse: summaryResponseSchema,
   heartbeatResponse: heartbeatResponseSchema,
   errorResponse: errorResponseSchema,
 };
@@ -117,6 +119,9 @@ async function checkLive(base: string, login: string, password: string): Promise
   }
   if (user.roles.includes('asisten')) {
     for (const afd of user.afdeling_ids) await call(`approvals (afdeling ${afd})`, 'approvalsResponse', 'GET', `/approvals?afdeling_id=${afd}`, token);
+  }
+  if (user.roles.some((r) => r === 'asisten' || r === 'manajer')) {
+    for (const afd of user.afdeling_ids) await call(`summary (afdeling ${afd})`, 'summaryResponse', 'GET', `/summary?date=${today}&afdeling_id=${afd}`, token);
   }
   await call('device/heartbeat', 'heartbeatResponse', 'POST', '/device/heartbeat', token, {
     app_version: 'contract-check',

@@ -16,6 +16,7 @@ export type MenuKey =
   | 'daily_report'
   | 'inspection'
   | 'findings'
+  | 'summary'
   | 'sync';
 
 export interface MenuItem {
@@ -39,7 +40,8 @@ export interface MenuItem {
     | '/approval'
     | '/daily-report'
     | '/inspection'
-    | '/findings';
+    | '/findings'
+    | '/summary';
 }
 
 /** Peran yang melihat menu inspeksi & temuan; template menentukan jenis inspeksi yang boleh dibuat tiap peran. */
@@ -57,6 +59,7 @@ export const MENU: readonly MenuItem[] = [
   { key: 'daily_report', icon: 'file-document-edit', label: 'menu.dailyReport', roles: ['mandor_panen', 'mandor_rawat', 'asisten'], stage: 8, route: '/daily-report' },
   { key: 'inspection', icon: 'clipboard-check-outline', label: 'menu.inspection', roles: INSPECTION_ROLES, stage: 9, route: '/inspection' },
   { key: 'findings', icon: 'alert-circle-check', label: 'menu.findings', roles: INSPECTION_ROLES, stage: 9, route: '/findings' },
+  { key: 'summary', icon: 'view-dashboard', label: 'menu.summary', roles: ['asisten', 'manajer'], stage: 10, route: '/summary' },
   { key: 'sync', icon: 'sync', label: 'menu.sync', roles: 'all', stage: 3, route: '/sync' },
 ];
 

@@ -17,6 +17,11 @@ describe('menu per peran', () => {
     expect(keys(['asisten'])).toContain('approval');
     expect(canAccess('harvest', ['asisten'])).toBe(false);
   });
+  it('ringkasan harian untuk asisten; manajer hanya ringkasan dan sinkron', () => {
+    expect(keys(['asisten'])).toContain('summary');
+    expect(keys(['manajer'])).toEqual(['summary', 'sync']);
+    expect(canAccess('summary', ['mandor_panen'])).toBe(false);
+  });
   it('gabungan peran tanpa duplikat', () => {
     const k = keys(['mandor_panen', 'mandor_rawat']);
     expect(new Set(k).size).toBe(k.length);

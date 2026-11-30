@@ -119,6 +119,21 @@ export const presentWorker = sqliteTable(
   (t) => [primaryKey({ columns: [t.workDate, t.employeeId] })],
 );
 
+/**
+ * Cache ringkasan harian afdeling dari GET /summary (milik server, ditarik saat sinkron) agar asisten/manajer bisa
+ * melihat angka terakhir tanpa sinyal. Bentuk kontrak API disimpan utuh sebagai JSON.
+ */
+export const dailySummary = sqliteTable(
+  'daily_summary',
+  {
+    afdelingId: integer('afdeling_id').notNull(),
+    workDate: text('work_date').notNull(),
+    data: text('data', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    fetchedAt: text('fetched_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.afdelingId, t.workDate] })],
+);
+
 /** Baris material tiket perawatan di antrean verifikasi (untuk ditampilkan saja). */
 export interface QueuedMaterial {
   name: string;

@@ -314,6 +314,7 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
     user(106, 'asisten2', 'Siti Aminah', ['asisten'], [2, 3], 50),
     user(107, 'kerani.rawat', 'Wulan Sari', ['kerani_rawat'], [1], 16),
     user(108, 'inspektur', 'Andi Prasetyo', ['inspektur'], [1, 2, 3], 61),
+    user(109, 'manajer', 'Bambang Sutrisno', ['manajer'], [1, 2, 3], 62),
   ];
 
   return {
