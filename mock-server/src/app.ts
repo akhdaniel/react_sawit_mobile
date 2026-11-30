@@ -240,7 +240,7 @@ export function createApp(store: Store) {
     const inAfd = (item: TxItem) => afdelingOf(store, item) === afdelingId;
     const tickets = store.acceptedOfType('harvest_ticket').filter((t) => t.payload.work_date === date && inAfd(t));
     const plans = store
-      .listMaster<{ date: string; afdeling_id: number; target_bunch: number; target_ha: number }>('work_plan')
+      .listMaster<{ id: number; date: string; afdeling_id: number; target_bunch: number; target_ha: number }>('work_plan')
       .filter((w) => w.date === date && w.afdeling_id === afdelingId);
     const checkIns = effectiveCheckIns(store, date).filter(inAfd);
     const p = (t: (typeof tickets)[number]) => t.payload;

@@ -36,6 +36,7 @@ const ICON: Record<string, string> = {
   maintenance_ticket: 'sprout',
   upkeep: 'sprout',
   material_usage: 'flask',
+  material_request: 'package-variant',
 };
 
 export default function ApprovalScreen() {

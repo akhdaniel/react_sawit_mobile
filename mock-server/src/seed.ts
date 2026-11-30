@@ -69,6 +69,8 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
     name: `Afdeling ${['I', 'II', 'III'][i]}`,
     estate_id: 1,
     polygon_geojson: polygon(rect(BASE.lng + i * AFD_W, BASE.lat, BASE.lng + (i + 1) * AFD_W, BASE.lat + AFD_H)),
+    // Afdeling III belum punya gudang afdeling: tidak bisa mengajukan permintaan material.
+    has_warehouse: i < 2,
   }));
 
   // 40 blok: 14 + 13 + 13, grid 3×5 di dalam afdeling.
@@ -168,15 +170,18 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
     { id: 6, code: 'UM01', name: 'Kerja umum', kind: 'general', wage_basis: 'daily', rate: 120_000 },
   ];
 
+  // Stok tiruan: gudang estate (Bahan Kimia 80, Pupuk 2000) dan gudang Afdeling I/II.
+  const herbicideStock = { stock_estate: 80, stock_afdeling: [{ afdeling_id: 1, qty: 10 }, { afdeling_id: 2, qty: 0 }] };
+  const fertilizerStock = { stock_estate: 2000, stock_afdeling: [{ afdeling_id: 1, qty: 150 }, { afdeling_id: 2, qty: 0 }] };
   const product: SeedMaster['product'] = [
     // Herbisida dengan dosis standar per Ha (material tiket perawatan).
-    { id: 1, name: 'Glifosat 480 SL', uom: 'L', is_fertilizer: false, dosage_per_ha: 2 },
-    { id: 2, name: 'Parakuat 276 SL', uom: 'L', is_fertilizer: false, dosage_per_ha: 1.5 },
+    { id: 1, name: 'Glifosat 480 SL', uom: 'L', is_fertilizer: false, dosage_per_ha: 2, ...herbicideStock },
+    { id: 2, name: 'Parakuat 276 SL', uom: 'L', is_fertilizer: false, dosage_per_ha: 1.5, ...herbicideStock },
     // Pupuk (kategori Pupuk ERP): kelompok 1 = Makro, 2 = Makro Curah; dosis per pokok per aplikasi.
-    { id: 3, name: 'Urea', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 1.25 },
-    { id: 4, name: 'NPK 15-15-15', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 2 },
-    { id: 5, name: 'MOP (KCl)', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 1.5 },
-    { id: 6, name: 'Dolomit', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 2, dosage_kg_per_tree: 1.5 },
+    { id: 3, name: 'Urea', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 1.25, ...fertilizerStock },
+    { id: 4, name: 'NPK 15-15-15', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 2, ...fertilizerStock },
+    { id: 5, name: 'MOP (KCl)', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 1, dosage_kg_per_tree: 1.5, ...fertilizerStock },
+    { id: 6, name: 'Dolomit', uom: 'kg', is_fertilizer: true, fertilizer_group_id: 2, dosage_kg_per_tree: 1.5, ...fertilizerStock },
   ];
 
   const dosage_rule: SeedMaster['dosage_rule'] = [

@@ -274,6 +274,33 @@ export const inspectionFollowupPayloadSchema = z.object({
   photo_ids: z.array(uuid),
 });
 
+/**
+ * Permintaan material gudang afdeling (mandor rawat): selalu menunggu keputusan asisten; setelah disetujui menjadi
+ * transfer internal draft gudang estate → gudang afdeling. uom = nama satuan produk di master (harus sama di server).
+ */
+export const materialRequestLineSchema = z.object({ product_id: id, qty: z.number().positive(), uom: z.string().min(1) });
+export const materialRequestPayloadSchema = z
+  .object({
+    work_date: isoDate,
+    afdeling_id: id,
+    block_id: id.nullable(),
+    activity_id: id.nullable(),
+    lines: z.array(materialRequestLineSchema).min(1),
+    note: z.string().nullable(),
+  })
+  .refine((p) => new Set(p.lines.map((l) => l.product_id)).size === p.lines.length, {
+    message: 'material tidak boleh dobel',
+    path: ['lines'],
+  });
+
+/** Konfirmasi terima: transfer divalidasi sebanyak qty (sisa dibatalkan); qty 0 = material itu tidak diterima. */
+export const materialReceiptLineSchema = z.object({ product_id: id, qty: z.number().nonnegative() });
+export const materialReceiptPayloadSchema = z.object({
+  request_uuid: uuid,
+  lines: z.array(materialReceiptLineSchema).min(1),
+  note: z.string().nullable(),
+});
+
 export const txPayloadSchemas = {
   attendance: attendancePayloadSchema,
   assignment: assignmentPayloadSchema,
@@ -288,6 +315,8 @@ export const txPayloadSchemas = {
   stage_confirm: stageConfirmPayloadSchema,
   inspection: inspectionPayloadSchema,
   inspection_followup: inspectionFollowupPayloadSchema,
+  material_request: materialRequestPayloadSchema,
+  material_receipt: materialReceiptPayloadSchema,
 } as const;
 
 export type TxTypeName = keyof typeof txPayloadSchemas;
@@ -311,6 +340,8 @@ export const txItemSchema = z.discriminatedUnion('type', [
   itemOf('stage_confirm'),
   itemOf('inspection'),
   itemOf('inspection_followup'),
+  itemOf('material_request'),
+  itemOf('material_receipt'),
 ]);
 export type TxItem = z.infer<typeof txItemSchema>;
 

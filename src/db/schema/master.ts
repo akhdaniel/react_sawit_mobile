@@ -20,6 +20,8 @@ export const afdeling = sqliteTable(
     estateId: integer('estate_id').notNull(),
     /** GeoJSON Polygon/MultiPolygon batas afdeling (untuk cek absen di luar afdeling). */
     polygonGeojson: text('polygon_geojson'),
+    /** Punya gudang afdeling (syarat permintaan material). */
+    hasWarehouse: integer('has_warehouse', { mode: 'boolean' }),
   },
   (t) => [index('afdeling_estate_idx').on(t.estateId)],
 );
@@ -111,6 +113,10 @@ export const product = sqliteTable('product', {
   dosageKgPerTree: real('dosage_kg_per_tree'),
   /** Dosis standar material perawatan per Ha; null = tanpa batas. */
   dosagePerHa: real('dosage_per_ha'),
+  /** Stok tersedia gudang estate; null = stok tidak dilacak. */
+  stockEstate: real('stock_estate'),
+  /** Stok tersedia per gudang afdeling. */
+  stockAfdeling: text('stock_afdeling', { mode: 'json' }).$type<{ afdeling_id: number; qty: number }[]>(),
 });
 
 export const dosageRule = sqliteTable(

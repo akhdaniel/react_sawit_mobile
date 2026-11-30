@@ -374,6 +374,44 @@ export const photo = sqliteTable(
   (t) => [index('photo_upload_status_idx').on(t.uploadStatus), index('photo_transaction_idx').on(t.transactionUuid)],
 );
 
+/** Baris terima material, disimpan dalam bentuk kontrak API (dikirim apa adanya). */
+export interface MaterialLine {
+  product_id: number;
+  qty: number;
+}
+
+/** Baris permintaan material: ditambah nama satuan produk. */
+export interface MaterialRequestLine extends MaterialLine {
+  uom: string;
+}
+
+/** Permintaan material gudang afdeling (mandor rawat); disetujui asisten jadi transfer gudang estate → afdeling. */
+export const materialRequest = sqliteTable(
+  'material_request',
+  {
+    ...txColumns(),
+    workDate: text('work_date').notNull(),
+    afdelingId: integer('afdeling_id').notNull(),
+    blockId: integer('block_id'),
+    activityId: integer('activity_id'),
+    lines: text('lines', { mode: 'json' }).$type<MaterialRequestLine[]>().notNull(),
+    note: text('note'),
+  },
+  (t) => [index('material_request_date_idx').on(t.workDate), index('material_request_status_idx').on(t.status)],
+);
+
+/** Konfirmasi terima material atas permintaan yang disetujui. */
+export const materialReceipt = sqliteTable(
+  'material_receipt',
+  {
+    ...txColumns(),
+    requestUuid: text('request_uuid').notNull(),
+    lines: text('lines', { mode: 'json' }).$type<MaterialLine[]>().notNull(),
+    note: text('note'),
+  },
+  (t) => [index('material_receipt_request_idx').on(t.requestUuid)],
+);
+
 /** Tabel transaksi berkolom umum, dikunci dengan `type` di POST /transactions. */
 export const transactionTables = {
   attendance,
@@ -389,6 +427,8 @@ export const transactionTables = {
   stage_confirm: stageConfirm,
   inspection,
   inspection_followup: inspectionFollowup,
+  material_request: materialRequest,
+  material_receipt: materialReceipt,
 } as const;
 
 export type TransactionType = keyof typeof transactionTables;

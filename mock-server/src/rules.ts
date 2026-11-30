@@ -277,6 +277,48 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       if (!store.transactions.has(item.payload.target_uuid)) return { ok: false, reason: 'target_not_found', flags };
       return { ok: true, flags };
     }
+    case 'material_request': {
+      const p = item.payload;
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.includes('mandor_rawat')) return { ok: false, reason: 'forbidden', flags };
+      if (!exists(store, 'afdeling', p.afdeling_id)) return { ok: false, reason: 'unknown_master_ref', flags };
+      if (!user.afdeling_ids.includes(p.afdeling_id)) return { ok: false, reason: 'afdeling_forbidden', flags };
+      if (!store.getMaster<{ id: number; has_warehouse?: boolean | null }>('afdeling', p.afdeling_id)?.has_warehouse) {
+        return { ok: false, reason: 'afdeling_without_warehouse', flags };
+      }
+      if (p.block_id != null) {
+        const b = store.getMaster<Block>('block', p.block_id);
+        if (!b) return { ok: false, reason: 'unknown_master_ref', flags };
+        if (b.afdeling_id !== p.afdeling_id) return { ok: false, reason: 'block_outside_afdeling', flags };
+      }
+      if (p.lines.some((l) => !exists(store, 'product', l.product_id))) return { ok: false, reason: 'unknown_product', flags };
+      if (p.lines.some((l) => store.getMaster<{ id: number; uom: string }>('product', l.product_id)?.uom !== l.uom)) {
+        return { ok: false, reason: 'uom_mismatch', flags };
+      }
+      if (item.meta.correction_of && store.decisionFor(item.meta.correction_of) === 'approve') {
+        return { ok: false, reason: 'request_already_approved', flags };
+      }
+      flags.push('material_request');
+      if (p.lines.some((l) => l.qty > (store.estateStockOf(l.product_id) ?? Infinity))) flags.push('over_stock');
+      return { ok: true, flags };
+    }
+    case 'material_receipt': {
+      const p = item.payload;
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.includes('mandor_rawat')) return { ok: false, reason: 'forbidden', flags };
+      const request = store.transactions.get(p.request_uuid);
+      if (!request || request.item.type !== 'material_request') return { ok: false, reason: 'request_not_found', flags };
+      if (!user.afdeling_ids.includes(request.item.payload.afdeling_id)) return { ok: false, reason: 'afdeling_forbidden', flags };
+      const decision = store.decisionFor(p.request_uuid);
+      if (request.status === 'rejected' || decision === 'reject') return { ok: false, reason: 'request_rejected', flags };
+      if (decision !== 'approve') return { ok: false, reason: 'request_not_approved', flags };
+      const prior = store.receiptOf(p.request_uuid);
+      if (prior && prior.mobile_uuid !== item.meta.correction_of) return { ok: false, reason: 'already_received', flags };
+      const requested = new Set(request.item.payload.lines.map((l) => l.product_id));
+      const ids = p.lines.map((l) => l.product_id);
+      if (new Set(ids).size !== ids.length || ids.some((id) => !requested.has(id))) return { ok: false, reason: 'line_not_requested', flags };
+      return { ok: true, flags };
+    }
     case 'inspection': {
       // Cermin xerpium_sawit_mobile_inspection _rule_inspection.
       const p = item.payload;
@@ -361,6 +403,11 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
 
 /** Afdeling pemilik transaksi (untuk filter GET /approvals). */
 export function afdelingOf(store: Store, item: TxItem): number | null {
+  if (item.type === 'material_request') return item.payload.afdeling_id;
+  if (item.type === 'material_receipt') {
+    const request = store.transactions.get(item.payload.request_uuid);
+    return request ? afdelingOf(store, request.item) : null;
+  }
   const p = item.payload as Record<string, unknown>;
   if (typeof p.block_id === 'number') return store.getMaster<Block>('block', p.block_id)?.afdeling_id ?? null;
   if (typeof p.gang_id === 'number') return store.getMaster<Gang>('gang', p.gang_id)?.afdeling_id ?? null;
@@ -405,5 +452,9 @@ export function summarize(item: TxItem): string {
     }
     case 'inspection_followup':
       return `Tindak lanjut temuan ${item.payload.finding_ref} (${item.payload.done ? 'selesai' : 'berjalan'}): ${item.payload.action_text.slice(0, 80)}`;
+    case 'material_request':
+      return `Permintaan material ${item.payload.work_date}: ${item.payload.lines.map((l) => `#${l.product_id} ${l.qty}`).join(', ')}`;
+    case 'material_receipt':
+      return `Terima material ${item.payload.request_uuid}: ${item.payload.lines.map((l) => `#${l.product_id} ${l.qty}`).join(', ')}`;
   }
 }

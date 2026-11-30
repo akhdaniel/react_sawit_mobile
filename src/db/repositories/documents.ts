@@ -1,5 +1,5 @@
 /**
- * Dokumen ERP hasil posting tiket panen / SPB / tiket pemupukan (nomor, status ERP, netto timbang), dari
+ * Dokumen ERP hasil posting tiket panen / SPB / tiket pemupukan / permintaan material (nomor, status ERP, netto timbang), dari
  * GET /transactions/status. Milik server: HP hanya menyimpan salinan terakhir.
  */
 import { eq } from 'drizzle-orm';
@@ -10,12 +10,14 @@ import type { AppDatabase } from '../types';
 
 /** Status ERP yang tidak berubah lagi: berhenti ditanyakan ke server. */
 export const FINAL_DOCUMENT_STATES: Readonly<
-  Record<'harvest_ticket' | 'spb' | 'fertilization_ticket' | 'maintenance_ticket', readonly string[]>
+  Record<'harvest_ticket' | 'spb' | 'fertilization_ticket' | 'maintenance_ticket' | 'material_request', readonly string[]>
 > = {
   harvest_ticket: ['closed', 'cancel'],
   spb: ['received', 'rejected', 'cancel'],
   fertilization_ticket: ['closed', 'cancel'],
   maintenance_ticket: ['closed', 'cancel'],
+  // Permintaan material: disetujui (approved) masih dipantau sampai diterima mandor dari HP mana pun.
+  material_request: ['received', 'rejected'],
 };
 
 /** Berapa hari tiket/SPB yang sudah posted masih dipantau status ERP-nya. */

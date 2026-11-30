@@ -228,10 +228,49 @@ export class Store {
     return null;
   }
 
+  // ---- Permintaan material ------------------------------------------------
+  /** Stok gudang estate dari master produk (mock tidak memindahkan stok saat terima). */
+  estateStockOf(productId: number): number | null {
+    return this.getMaster<{ id: number; stock_estate?: number | null }>('product', productId)?.stock_estate ?? null;
+  }
+
+  /** Keputusan asisten terakhir atas transaksi ini. */
+  decisionFor(uuid: string): 'approve' | 'reject' | 'correct' | null {
+    let last: string | null = null;
+    for (const d of this.decisions.values()) if (d.targetUuid === uuid) last = d.decision;
+    return last as 'approve' | 'reject' | 'correct' | null;
+  }
+
+  /** Penerimaan yang berlaku atas permintaan material. */
+  receiptOf(requestUuid: string) {
+    return this.acceptedOfType('material_receipt').find((r) => r.payload.request_uuid === requestUuid) ?? null;
+  }
+
+  /** Seperti ERP: permintaan menunggu asisten (tidak ikut jeda posting), diposting saat disetujui, ditolak bila ditolak. */
+  private materialStatus(uuid: string, tx: StoredTx) {
+    const requestUuid = tx.item.type === 'material_receipt' ? tx.item.payload.request_uuid : uuid;
+    const doc = {
+      name: `PM/${String(this.transactions.get(requestUuid)?.serverId ?? 0).padStart(4, '0')}`,
+      state: this.receiptOf(requestUuid) ? 'received' : 'approved',
+      state_label: this.receiptOf(requestUuid) ? 'Diterima Mandor' : 'Disetujui - Disiapkan Gudang',
+      net_kg: null,
+    };
+    if (tx.item.type === 'material_receipt') {
+      return { mobile_uuid: uuid, status: 'posted' as const, reason: null, posted_at: new Date(tx.receivedAt).toISOString(), document: doc };
+    }
+    const decision = this.decisionFor(uuid);
+    if (decision === 'reject') return { mobile_uuid: uuid, status: 'rejected' as const, reason: 'rejected_by_assistant: -', posted_at: null };
+    if (decision === 'approve') {
+      return { mobile_uuid: uuid, status: 'posted' as const, reason: null, posted_at: new Date(tx.receivedAt).toISOString(), document: doc };
+    }
+    return { mobile_uuid: uuid, status: 'accepted' as const, reason: null, posted_at: null };
+  }
+
   serverStatus(uuid: string) {
     const tx = this.transactions.get(uuid);
     if (!tx) return { mobile_uuid: uuid, status: 'unknown' as const, reason: null, posted_at: null };
     if (tx.status === 'rejected') return { mobile_uuid: uuid, status: 'rejected' as const, reason: tx.reason, posted_at: null };
+    if (tx.item.type === 'material_request' || tx.item.type === 'material_receipt') return this.materialStatus(uuid, tx);
     const postedAt = this.isPostedDirectly(tx) ? tx.receivedAt : tx.receivedAt + this.opts.postDelayMs;
     if (this.opts.now() >= postedAt) {
       return { mobile_uuid: uuid, status: 'posted' as const, reason: null, posted_at: new Date(postedAt).toISOString(), document: this.documentOf(tx.item) };

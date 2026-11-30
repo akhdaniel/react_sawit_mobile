@@ -37,6 +37,8 @@ const TYPE_LABEL: Record<string, string> = {
   stage_confirm: t('sync.stageConfirm'),
   inspection: t('sync.inspection'),
   inspection_followup: t('sync.inspectionFollowup'),
+  material_request: t('sync.materialRequest'),
+  material_receipt: t('sync.materialReceipt'),
 };
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('id-ID') : t('sync.never'));

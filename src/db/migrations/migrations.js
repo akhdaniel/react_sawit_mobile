@@ -27,6 +27,9 @@ import m0022 from './0022_reset_master_cursor_inspection.sql';
 import m0023 from './0023_present_worker.sql';
 import m0024 from './0024_document_transported.sql';
 import m0025 from './0025_daily_summary.sql';
+import m0026 from './0026_material_request.sql';
+import m0027 from './0027_append_only_guards_v8.sql';
+import m0028 from './0028_reset_master_cursor_material.sql';
 
   export default {
     journal,
@@ -56,7 +59,10 @@ m0021,
 m0022,
 m0023,
 m0024,
-m0025
+m0025,
+m0026,
+m0027,
+m0028
     }
   }
   

@@ -22,6 +22,11 @@ describe('menu per peran', () => {
     expect(keys(['manajer'])).toEqual(['summary', 'sync']);
     expect(canAccess('summary', ['mandor_panen'])).toBe(false);
   });
+  it('permintaan material hanya mandor rawat', () => {
+    expect(keys(['mandor_rawat'])).toContain('material_request');
+    expect(canAccess('material_request', ['kerani_rawat'])).toBe(false);
+    expect(canAccess('material_request', ['asisten'])).toBe(false);
+  });
   it('gabungan peran tanpa duplikat', () => {
     const k = keys(['mandor_panen', 'mandor_rawat']);
     expect(new Set(k).size).toBe(k.length);

@@ -647,6 +647,52 @@ describe('approval & heartbeat', () => {
     assert.equal((await call('GET', `/summary?date=${today}&afdeling_id=1`, undefined, mandor.access_token)).status, 403);
   });
 
+  it('permintaan material: menunggu asisten, disetujui → disiapkan, diterima sekali; ditolak tidak bisa diterima', async () => {
+    const mandor = await login('mandor.rawat');
+    // Stok gudang estate & gudang afdeling ikut master produk; afdeling bergudang ditandai has_warehouse.
+    const master = masterResponseSchema.parse((await call('GET', '/master', undefined, mandor.access_token)).json);
+    const glifosat = master.changes.product?.upserts.find((p) => p.id === 1);
+    assert.deepEqual([glifosat?.stock_estate, glifosat?.stock_afdeling?.[0]], [80, { afdeling_id: 1, qty: 10 }]);
+    assert.deepEqual(master.changes.afdeling?.upserts.map((a) => a.has_warehouse), [true, true, false]);
+
+    const L = (product_id: number, qty: number, uom = 'L') => ({ product_id, qty, uom });
+    const request = (lines: { product_id: number; qty: number; uom: string }[], over: Record<string, unknown> = {}) => ({
+      type: 'material_request',
+      mobile_uuid: randomUUID(),
+      meta: meta(mandor.user.id),
+      payload: { work_date: today, afdeling_id: 1, block_id: 1, activity_id: null, lines, note: null, ...over },
+    });
+    const receipt = (requestUuid: string) => ({
+      type: 'material_receipt',
+      mobile_uuid: randomUUID(),
+      meta: meta(mandor.user.id),
+      payload: { request_uuid: requestUuid, lines: [{ product_id: 1, qty: 18 }], note: null },
+    });
+    const ok = request([L(1, 20)]);
+    const big = request([L(1, 500)]);
+    const items = [ok, big, request([L(1, 1)], { afdeling_id: 2, block_id: null }), request([L(1, 1, 'kg')]), receipt(ok.mobile_uuid)];
+    const r1 = transactionsResponseSchema.parse((await call('POST', '/transactions', { items }, mandor.access_token)).json);
+    assert.deepEqual(r1.results.map((x) => x.reason ?? x.status), ['accepted', 'accepted', 'afdeling_forbidden', 'uom_mismatch', 'request_not_approved']);
+    assert.deepEqual(store.transactions.get(big.mobile_uuid)?.flags, ['material_request', 'over_stock']);
+
+    const asisten = await login('asisten');
+    const inbox = approvalsResponseSchema.parse((await call('GET', '/approvals?afdeling_id=1', undefined, asisten.access_token)).json);
+    assert.deepEqual(inbox.items.map((i) => i.target_uuid).sort(), [ok.mobile_uuid, big.mobile_uuid].sort());
+    const decide = (target: string, decision: string) => ({ mobile_uuid: randomUUID(), target_uuid: target, target_type: 'material_request', decision, note: null, corrected_json: null });
+    await call('POST', '/approvals', { items: [decide(ok.mobile_uuid, 'approve'), decide(big.mobile_uuid, 'reject')] }, asisten.access_token);
+
+    const status = async () =>
+      transactionStatusResponseSchema.parse((await call('GET', `/transactions/status?ids=${ok.mobile_uuid},${big.mobile_uuid}`, undefined, mandor.access_token)).json).results;
+    const [s1, s2] = await status();
+    assert.deepEqual([s1!.status, s1!.document?.state, s2!.status], ['posted', 'approved', 'rejected']);
+
+    const r2 = transactionsResponseSchema.parse(
+      (await call('POST', '/transactions', { items: [receipt(ok.mobile_uuid), receipt(ok.mobile_uuid), receipt(big.mobile_uuid)] }, mandor.access_token)).json,
+    );
+    assert.deepEqual(r2.results.map((x) => x.reason ?? x.status), ['accepted', 'already_received', 'request_rejected']);
+    assert.equal((await status())[0]!.document?.state, 'received');
+  });
+
   it('transaksi dengan waktu perangkat (anchor hilang) diberi flag untrusted_time', async () => {
     const mandor = await login('mandor.panen');
     const att = { ...checkIn(mandor.user.id, 5, 5), meta: meta(mandor.user.id, { time_source: 'device' }) };

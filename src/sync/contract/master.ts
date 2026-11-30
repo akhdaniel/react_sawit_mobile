@@ -20,6 +20,8 @@ export const afdelingSchema = z.object({
   name: z.string().min(1),
   estate_id: id,
   polygon_geojson: geojson,
+  /** Punya gudang afdeling: hanya afdeling ini yang bisa mengajukan permintaan material. */
+  has_warehouse: z.boolean().nullish(),
 });
 
 export const blockSchema = z.object({
@@ -97,6 +99,10 @@ export const productSchema = z.object({
   dosage_kg_per_tree: z.number().nonnegative().nullish(),
   /** Dosis standar material perawatan per Ha; kosong = tanpa batas dosis. */
   dosage_per_ha: z.number().nonnegative().nullish(),
+  /** Stok tersedia gudang estate asal material (Gudang Pupuk / Bahan Kimia); null = stok tidak dilacak. */
+  stock_estate: z.number().nullish(),
+  /** Stok tersedia per gudang afdeling (hanya afdeling yang punya gudang). */
+  stock_afdeling: z.array(z.object({ afdeling_id: id, qty: z.number() })).nullish(),
 });
 
 export const dosageRuleSchema = z.object({
