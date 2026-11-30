@@ -308,6 +308,9 @@ export const openFindingSchema = z.object({
   due_date: z.iso.date().nullish(),
   pic_employee_id: id.nullish(),
   state: z.enum(['open', 'in_progress']),
+  /** Lokasi temuan untuk peta HP; kosong = tanpa koordinat. */
+  lat: z.number().nullish(),
+  lng: z.number().nullish(),
 });
 
 export const masterSchemas = {

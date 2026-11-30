@@ -18,6 +18,7 @@ export type MenuKey =
   | 'findings'
   | 'summary'
   | 'material_request'
+  | 'map'
   | 'sync';
 
 export interface MenuItem {
@@ -43,7 +44,8 @@ export interface MenuItem {
     | '/inspection'
     | '/findings'
     | '/summary'
-    | '/material-request';
+    | '/material-request'
+    | '/map';
 }
 
 /** Peran yang melihat menu inspeksi & temuan; template menentukan jenis inspeksi yang boleh dibuat tiap peran. */
@@ -63,6 +65,7 @@ export const MENU: readonly MenuItem[] = [
   { key: 'findings', icon: 'alert-circle-check', label: 'menu.findings', roles: INSPECTION_ROLES, stage: 9, route: '/findings' },
   { key: 'material_request', icon: 'package-variant', label: 'menu.materialRequest', roles: ['mandor_rawat'], stage: 11, route: '/material-request' },
   { key: 'summary', icon: 'view-dashboard', label: 'menu.summary', roles: ['asisten', 'manajer'], stage: 10, route: '/summary' },
+  { key: 'map', icon: 'map-legend', label: 'menu.map', roles: 'all', stage: 12, route: '/map' },
   { key: 'sync', icon: 'sync', label: 'menu.sync', roles: 'all', stage: 3, route: '/sync' },
 ];
 

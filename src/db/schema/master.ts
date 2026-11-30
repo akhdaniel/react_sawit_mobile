@@ -250,6 +250,8 @@ export const openFinding = sqliteTable(
     dueDate: text('due_date'),
     picEmployeeId: integer('pic_employee_id'),
     state: text('state', { enum: ['open', 'in_progress'] }).notNull(),
+    lat: real('lat'),
+    lng: real('lng'),
   },
   (t) => [index('open_finding_blok_idx').on(t.blokId), index('open_finding_mobile_uuid_idx').on(t.mobileUuid)],
 );

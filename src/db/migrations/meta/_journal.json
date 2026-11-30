@@ -204,6 +204,13 @@
       "when": 1796020929457,
       "tag": "0028_reset_master_cursor_material",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796030609903,
+      "tag": "0029_open_finding_location",
+      "breakpoints": true
     }
   ]
 }

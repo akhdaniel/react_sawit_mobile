@@ -30,6 +30,7 @@ import m0025 from './0025_daily_summary.sql';
 import m0026 from './0026_material_request.sql';
 import m0027 from './0027_append_only_guards_v8.sql';
 import m0028 from './0028_reset_master_cursor_material.sql';
+import m0029 from './0029_open_finding_location.sql';
 
   export default {
     journal,
@@ -62,7 +63,8 @@ m0024,
 m0025,
 m0026,
 m0027,
-m0028
+m0028,
+m0029
     }
   }
   
