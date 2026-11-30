@@ -114,6 +114,8 @@ export const txDocumentSchema = z.object({
   net_kg: z.number().nullish(),
   /** Tahap ERP (mis. Verifikasi Mandor); kosong bila dokumen tidak bertahap. */
   stage: z.string().nullish(),
+  /** Tiket panen sudah dimuat SPB (dari HP mana pun atau di ERP); kosong untuk dokumen lain / server lama. */
+  transported: z.boolean().nullish(),
 });
 export type TxDocument = z.infer<typeof txDocumentSchema>;
 export const transactionStatusResponseSchema = z.object({

@@ -34,6 +34,7 @@ export function upsertDocument(db: AppDatabase, mobileUuid: string, doc: TxDocum
     stateLabel: doc.state_label ?? null,
     netKg: doc.net_kg ?? null,
     stage: doc.stage ?? null,
+    transported: doc.transported ?? null,
     updatedAt: nowIso,
   };
   db.insert(txDocument)

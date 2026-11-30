@@ -391,6 +391,37 @@ describe('transaksi', () => {
     assert.equal(s.results[0]!.status, 'posted');
     assert.ok(s.results[0]!.posted_at);
   });
+
+  it('status tiket panen membawa terangkut bila dimuat SPB dari HP lain', async () => {
+    const mandor = await login('mandor.panen');
+    const tk = ticket(mandor.user.id, 2);
+    await call('POST', '/transactions', { items: [checkIn(mandor.user.id, 2, 2), tk] }, mandor.access_token);
+    now += 61_000;
+    const status = async () =>
+      transactionStatusResponseSchema.parse((await call('GET', `/transactions/status?ids=${tk.mobile_uuid}`, undefined, mandor.access_token)).json)
+        .results[0]!.document;
+    assert.equal((await status())?.transported, false);
+    const transport = await login('kerani.transport');
+    const spb = {
+      type: 'spb',
+      mobile_uuid: randomUUID(),
+      meta: meta(transport.user.id),
+      payload: {
+        work_date: today,
+        spb_no: `AFD01-${today.slice(2).replaceAll('-', '')}-ZZ99-0001`,
+        vehicle_id: 1,
+        driver_name: 'Budi',
+        destination: 'internal_mill',
+        parent_spb_uuid: null,
+        total_bunch: 10,
+        est_kg: 185,
+        photo_ids: [randomUUID(), randomUUID()],
+        harvest_ticket_uuids: [tk.mobile_uuid],
+      },
+    };
+    await call('POST', '/transactions', { items: [spb] }, transport.access_token);
+    assert.equal((await status())?.transported, true);
+  });
 });
 
 describe('tiket pemupukan', () => {

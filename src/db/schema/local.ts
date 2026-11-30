@@ -48,6 +48,8 @@ export const txDocument = sqliteTable('tx_document', {
   netKg: real('net_kg'),
   /** Tahap ERP (mis. Verifikasi Mandor). */
   stage: text('stage'),
+  /** Tiket panen sudah dimuat SPB menurut server (SPB dari HP lain ikut terhitung). Null = tidak diketahui. */
+  transported: integer('transported', { mode: 'boolean' }),
   updatedAt: text('updated_at').notNull(),
 });
 

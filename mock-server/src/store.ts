@@ -212,7 +212,11 @@ export class Store {
 
   /** Tiruan dokumen ERP hasil posting: tiket panen/pemupukan/perawatan draft (menunggu verifikasi kerani), SPB berangkat. */
   documentOf(item: TxItem) {
-    if (item.type === 'harvest_ticket') return { name: item.payload.ticket_no, state: 'draft', state_label: 'Draft', net_kg: null };
+    if (item.type === 'harvest_ticket') {
+      // Seperti ERP: terangkut bila dimuat SPB yang diterima, dari HP mana pun.
+      const transported = this.acceptedOfType('spb').some((s) => s.payload.harvest_ticket_uuids.includes(item.mobile_uuid));
+      return { name: item.payload.ticket_no, state: 'draft', state_label: 'Draft', net_kg: null, transported };
+    }
     if (item.type === 'spb') return { name: item.payload.spb_no, state: 'departed', state_label: 'Berangkat', net_kg: null };
     if (item.type === 'inspection') {
       return { name: `INS-${item.mobile_uuid.slice(0, 8).toUpperCase()}`, state: 'done', state_label: 'Selesai', net_kg: null };

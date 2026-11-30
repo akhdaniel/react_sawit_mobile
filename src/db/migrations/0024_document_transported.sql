@@ -1,0 +1,1 @@
+ALTER TABLE `tx_document` ADD `transported` integer;
