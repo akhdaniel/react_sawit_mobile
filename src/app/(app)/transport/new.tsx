@@ -30,6 +30,7 @@ import { saveSpb } from '@/features/transport/actions';
 import { NfcTicketScanner } from '@/features/nfc/NfcTicketScanner';
 import { QrScanner } from '@/features/transport/QrScanner';
 import { scanDecision } from '@/features/transport/scan';
+import { useTracking } from '@/features/tracking/useTracking';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
 import { colors, radius, spacing } from '@/theme';
@@ -39,6 +40,7 @@ export default function NewSpbScreen() {
   const { db, clock } = services;
   const workDate = clock.workDate();
   const afdelingIds = useSession((s) => s.user?.afdeling_ids ?? []);
+  const tracking = useTracking();
   const { parent } = useLocalSearchParams<{ parent?: string }>();
 
   const parentSpb = useMemo(() => (parent ? (db.select().from(spb).where(eq(spb.mobileUuid, parent)).get() ?? null) : null), [parent, db]);
@@ -152,6 +154,18 @@ export default function NewSpbScreen() {
       if (!r.ok) {
         Alert.alert(t('transport.title'), r.issues.map((i) => `• ${t(`transport.error.${i.code}`, { tickets: (i.tickets ?? []).join(', ') })}`).join('\n'));
         return;
+      }
+      // F-4: jejak angkut direkam selama SPB; persetujuan privasi diminta sekali sebelum rekaman pertama.
+      if (tracking.consent === 'none') {
+        router.replace({
+          pathname: '/tracking-consent',
+          params: { next: 'spb', spbUuid: r.mobileUuid, vehicleId: String(vehicleId ?? ''), then: r.mobileUuid },
+        });
+        return;
+      }
+      if (tracking.consent === 'accepted') {
+        const failure = await tracking.start('spb', { spbUuid: r.mobileUuid, vehicleId });
+        if (failure) Alert.alert(t('tracking.title'), t(`tracking.failure.${failure}`));
       }
       router.replace({ pathname: '/transport/[id]', params: { id: r.mobileUuid, fresh: '1' } });
     } finally {

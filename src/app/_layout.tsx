@@ -1,5 +1,6 @@
 // Harus dimuat di scope global agar TaskManager.defineTask terdaftar sebelum task dijalankan.
 import '@/sync/background-task';
+import '@/features/tracking/task';
 
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

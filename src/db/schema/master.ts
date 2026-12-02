@@ -193,6 +193,9 @@ export const pks = sqliteTable('pks', {
   code: text('code').notNull(),
   name: text('name').notNull(),
   estateId: integer('estate_id'),
+  lat: real('lat'),
+  lng: real('lng'),
+  radiusM: integer('radius_m'),
 });
 
 /** Template checklist inspeksi ERP. */

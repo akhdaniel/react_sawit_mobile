@@ -31,6 +31,10 @@ import m0026 from './0026_material_request.sql';
 import m0027 from './0027_append_only_guards_v8.sql';
 import m0028 from './0028_reset_master_cursor_material.sql';
 import m0029 from './0029_open_finding_location.sql';
+import m0030 from './0030_tracking.sql';
+import m0031 from './0031_append_only_guards_v9.sql';
+import m0032 from './0032_track_end_reason.sql';
+import m0033 from './0033_append_only_guards_v10.sql';
 
   export default {
     journal,
@@ -64,7 +68,11 @@ m0025,
 m0026,
 m0027,
 m0028,
-m0029
+m0029,
+m0030,
+m0031,
+m0032,
+m0033
     }
   }
   

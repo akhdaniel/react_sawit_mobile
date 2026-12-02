@@ -412,6 +412,37 @@ export const materialReceipt = sqliteTable(
   (t) => [index('material_receipt_request_idx').on(t.requestUuid)],
 );
 
+/** Persetujuan privasi pelacakan (setuju/menolak) per pengguna. */
+export const trackingConsent = sqliteTable('tracking_consent', {
+  ...txColumns(),
+  version: text('version').notNull(),
+  accepted: integer('accepted', { mode: 'boolean' }).notNull(),
+});
+
+/** Titik jejak dalam bentuk kontrak API (dikirim apa adanya). */
+export interface TrackPointRow {
+  t: string;
+  lat: number;
+  lng: number;
+  acc: number | null;
+  speed: number | null;
+}
+
+/** Batch jejak: titik perekam (track_point lokal) yang dibungkus jadi transaksi saat sinkron. */
+export const trackBatch = sqliteTable(
+  'track_batch',
+  {
+    ...txColumns(),
+    sessionUuid: text('session_uuid').notNull(),
+    vehicleId: integer('vehicle_id'),
+    spbUuid: text('spb_uuid'),
+    points: text('points', { mode: 'json' }).$type<TrackPointRow[]>().notNull(),
+    /** Terisi pada batch terakhir sesi: ERP menutup trip. */
+    endReason: text('end_reason', { enum: ['arrived_pks', 'manual', 'max_duration', 'end_of_day', 'replaced'] }),
+  },
+  (t) => [index('track_batch_session_idx').on(t.sessionUuid)],
+);
+
 /** Tabel transaksi berkolom umum, dikunci dengan `type` di POST /transactions. */
 export const transactionTables = {
   attendance,
@@ -429,6 +460,8 @@ export const transactionTables = {
   inspection_followup: inspectionFollowup,
   material_request: materialRequest,
   material_receipt: materialReceipt,
+  tracking_consent: trackingConsent,
+  track_batch: trackBatch,
 } as const;
 
 export type TransactionType = keyof typeof transactionTables;

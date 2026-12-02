@@ -33,6 +33,7 @@ import { useGangSelection } from '@/features/attendance/useGang';
 import { useSession } from '@/features/auth/session-store';
 import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCapture';
 import { NfcCardButton } from '@/features/nfc/NfcCardButton';
+import { stopMandorRecording } from '@/features/tracking/recorder';
 import { t } from '@/i18n/id';
 import { appConfig } from '@/lib/config';
 import { useServices } from '@/lib/services';
@@ -71,6 +72,7 @@ export default function AttendanceScreen() {
   const services = useServices();
   const { db, clock } = services;
   const afdelingIds = useSession((s) => s.user?.afdeling_ids ?? []);
+  const myEmployeeId = useSession((s) => s.user?.employee_id ?? null);
   const { gangs, selected, select } = useGangSelection();
   const gangNames = useTableQuery(['gang'], () => new Map(db.select({ id: gang.id, name: gang.name }).from(gang).all().map((g) => [g.id, g.name])));
   const workDate = clock.workDate();
@@ -141,6 +143,13 @@ export default function AttendanceScreen() {
     }
   };
 
+  /** Absen pulang; bila mandor sendiri ikut pulang, rekam jejak kerjanya berhenti. */
+  const doCheckOut = (ctx: Awaited<ReturnType<typeof services.txContext>>, args: Parameters<typeof checkOut>[2]): AttendanceResult => {
+    const r = checkOut(db, ctx, args);
+    if (r.ok && myEmployeeId != null && args.employeeIds.includes(myEmployeeId)) void stopMandorRecording(db, clock.now().iso).catch(() => undefined);
+    return r;
+  };
+
   const saveWithoutPhoto = async (fn: (ctx: Awaited<ReturnType<typeof services.txContext>>) => AttendanceResult) => {
     setBusy(true);
     try {
@@ -202,7 +211,7 @@ export default function AttendanceScreen() {
               icon="home-export-outline"
               label={t('attendance.checkOutAll', { count: toCheckOut.length })}
               disabled={toCheckOut.length === 0 || busy}
-              onPress={() => void saveWithoutPhoto((ctx) => checkOut(db, ctx, { workDate, gangId: selected!.id, employeeIds: toCheckOut.map((w) => w.id) }))}
+              onPress={() => void saveWithoutPhoto((ctx) => doCheckOut(ctx, { workDate, gangId: selected!.id, employeeIds: toCheckOut.map((w) => w.id) }))}
             />
           </Card>
 
@@ -281,7 +290,7 @@ export default function AttendanceScreen() {
             onCheckOut={() => {
               const w = sheetFor;
               setSheetFor(null);
-              void saveWithoutPhoto((ctx) => checkOut(db, ctx, { workDate, gangId: sheetDay!.checkIn!.gangId, employeeIds: [w.id] }));
+              void saveWithoutPhoto((ctx) => doCheckOut(ctx, { workDate, gangId: sheetDay!.checkIn!.gangId, employeeIds: [w.id] }));
             }}
             onCorrect={(status) => {
               const original = sheetDay!.checkIn!;

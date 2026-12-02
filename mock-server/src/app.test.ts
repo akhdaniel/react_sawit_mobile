@@ -647,6 +647,40 @@ describe('approval & heartbeat', () => {
     assert.equal((await call('GET', `/summary?date=${today}&afdeling_id=1`, undefined, mandor.access_token)).status, 403);
   });
 
+  it('jejak lokasi: wajib persetujuan; sesi milik satu pengguna; lokasi PKS di master', async () => {
+    const kt = await login('kerani.transport');
+    const mandor = await login('mandor.panen');
+    const point = (minute: number) => ({ t: new Date(now + minute * 60_000).toISOString(), lat: 0.5, lng: 101.4, acc: 8, speed: null });
+    const session = randomUUID();
+    const batch = (userId: number, payload: Record<string, unknown> = {}) => ({
+      type: 'track_batch',
+      mobile_uuid: randomUUID(),
+      meta: meta(userId),
+      payload: { session_uuid: session, vehicle_id: null, spb_uuid: null, points: [point(0), point(1)], end_reason: null, ...payload },
+    });
+    const consent = (userId: number, accepted: boolean) => ({
+      type: 'tracking_consent',
+      mobile_uuid: randomUUID(),
+      meta: meta(userId),
+      payload: { version: '2026-12', accepted },
+    });
+    const send = async (token: string, items: unknown[]) =>
+      transactionsResponseSchema.parse((await call('POST', '/transactions', { items }, token)).json).results.map((r) => r.reason ?? r.status);
+
+    assert.deepEqual(await send(kt.access_token, [batch(kt.user.id)]), ['consent_required']);
+    assert.deepEqual(await send(kt.access_token, [consent(kt.user.id, true), batch(kt.user.id), batch(kt.user.id, { spb_uuid: randomUUID() })]), [
+      'accepted',
+      'accepted',
+      'spb_not_found',
+    ]);
+    assert.deepEqual(await send(mandor.access_token, [consent(mandor.user.id, true), batch(mandor.user.id)]), ['accepted', 'session_forbidden']);
+    const asisten = await login('asisten');
+    assert.deepEqual(await send(asisten.access_token, [consent(asisten.user.id, true)]), ['forbidden']);
+
+    const master = masterResponseSchema.parse((await call('GET', '/master', undefined, kt.access_token)).json);
+    assert.equal(master.changes.pks?.upserts.find((p) => p.id === 1)?.radius_m, 300);
+  });
+
   it('permintaan material: menunggu asisten, disetujui → disiapkan, diterima sekali; ditolak tidak bisa diterima', async () => {
     const mandor = await login('mandor.rawat');
     // Stok gudang estate & gudang afdeling ikut master produk; afdeling bergudang ditandai has_warehouse.

@@ -12,6 +12,7 @@ import { useTableQuery } from '@/db/provider';
 import { pendingVerificationCount } from '@/db/repositories/verification';
 import { useSession } from '@/features/auth/session-store';
 import { menuForRoles } from '@/features/menu/menu';
+import { TrackingCard } from '@/features/tracking/TrackingCard';
 import { useRefresh } from '@/features/sync/useRefresh';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
@@ -49,6 +50,7 @@ export default function HomeScreen() {
 
   return (
     <Screen refresh={refresh} title={t('app.name')} hero={hero}>
+      <TrackingCard />
       <SectionTitle>{t('home.menu')}</SectionTitle>
       {items.length === 0 && <Txt>{t('home.noMenu')}</Txt>}
       <Card>

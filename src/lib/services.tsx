@@ -32,6 +32,7 @@ import { apiBaseUrlSchema, appConfig } from './config';
 import { getDeviceIdentity, type DeviceIdentity } from './device';
 import { checkIntegrity, isCompromised } from './guard';
 import { getFix, type FixResult, type LocationApi } from './location';
+import { flushTracks } from '../features/tracking/actions';
 import { expoSecureKV } from './secure-kv.expo';
 import { TrustedClock, type TimeAnchor } from './trusted-time';
 
@@ -170,7 +171,22 @@ function createServices(db: AppDatabase): AppServices {
 
   // File expo-file-system: punya name, type, dan bytes() — format yang diterima fetch Expo.
   const syncApi = createSyncApi(api, (p) => new File(p.localUri));
+  /** Titik perekam jejak menjadi transaksi track_batch (lokasi dari titik, bukan GPS saat ini). */
+  const flushTrackPoints = () => {
+    const user = useSession.getState().user;
+    if (!user) return;
+    const integrity = useSecurity.getState().integrity;
+    flushTracks(db, {
+      userId: user.id,
+      deviceId: device.deviceId,
+      trusted: clock.now(),
+      deviceNowIso: new Date().toISOString(),
+      rooted: integrity ? isCompromised(integrity) : false,
+    });
+  };
+
   const sync = async () => {
+    flushTrackPoints();
     const store = useSync.getState();
     store.setRunning(true);
     try {

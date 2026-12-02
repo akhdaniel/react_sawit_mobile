@@ -214,7 +214,16 @@ export const harvestRateSchema = z.object({
   maintenance_lines: z.array(maintenanceRateLineSchema).nullish(),
 });
 
-export const pksSchema = z.object({ id, code: z.string().min(1), name: z.string().min(1), estate_id: id.nullish() });
+export const pksSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  estate_id: id.nullish(),
+  /** Lokasi & radius area PKS: truk yang masuk area dianggap tiba (rekam jejak SPB berhenti). */
+  lat: z.number().min(-90).max(90).nullish(),
+  lng: z.number().min(-180).max(180).nullish(),
+  radius_m: z.int().nonnegative().nullish(),
+});
 
 /** @deprecated Denda kini dari baris tarif panen (harvest_rate); dikirim ERP hanya untuk HP versi lama. */
 export const penaltyRuleSchema = z.object({

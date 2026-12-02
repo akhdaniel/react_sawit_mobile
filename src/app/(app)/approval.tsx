@@ -37,6 +37,7 @@ const ICON: Record<string, string> = {
   upkeep: 'sprout',
   material_usage: 'flask',
   material_request: 'package-variant',
+  track_batch: 'map-marker-path',
 };
 
 export default function ApprovalScreen() {

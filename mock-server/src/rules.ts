@@ -81,6 +81,9 @@ function checkedIn(store: Store, employeeId: number, date: string): boolean {
   );
 }
 
+/** Peran yang merekam jejak (kerani transport selama SPB, mandor bila diaktifkan). */
+const TRACKING_ROLES: readonly string[] = ['kerani_transport', 'mandor_panen', 'mandor_rawat'];
+
 export function evaluate(store: Store, item: TxItem, userId: number): RuleResult {
   const flags: string[] = [];
   if (item.meta.user_id !== userId) return { ok: false, reason: 'user_mismatch', flags };
@@ -319,6 +322,31 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       if (new Set(ids).size !== ids.length || ids.some((id) => !requested.has(id))) return { ok: false, reason: 'line_not_requested', flags };
       return { ok: true, flags };
     }
+    case 'tracking_consent': {
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.some((r) => TRACKING_ROLES.includes(r))) return { ok: false, reason: 'forbidden', flags };
+      return { ok: true, flags };
+    }
+    case 'track_batch': {
+      // Cermin xerpium_sawit_mobile_tracking _rule_track_batch.
+      const p = item.payload;
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.some((r) => TRACKING_ROLES.includes(r))) return { ok: false, reason: 'forbidden', flags };
+      const consent = store
+        .acceptedOfType('tracking_consent')
+        .filter((c) => c.meta.user_id === userId)
+        .sort((a, b) => a.meta.created_trusted_at.localeCompare(b.meta.created_trusted_at))
+        .at(-1);
+      if (!consent?.payload.accepted) return { ok: false, reason: 'consent_required', flags };
+      if (p.vehicle_id != null && !exists(store, 'vehicle', p.vehicle_id)) return { ok: false, reason: 'unknown_master_ref', flags };
+      if (p.spb_uuid != null) {
+        const spb = store.transactions.get(p.spb_uuid);
+        if (!spb || spb.item.type !== 'spb' || spb.item.meta.user_id !== userId) return { ok: false, reason: 'spb_not_found', flags };
+      }
+      const other = store.acceptedOfType('track_batch').find((b) => b.payload.session_uuid === p.session_uuid && b.meta.user_id !== userId);
+      if (other) return { ok: false, reason: 'session_forbidden', flags };
+      return { ok: true, flags };
+    }
     case 'inspection': {
       // Cermin xerpium_sawit_mobile_inspection _rule_inspection.
       const p = item.payload;
@@ -456,5 +484,9 @@ export function summarize(item: TxItem): string {
       return `Permintaan material ${item.payload.work_date}: ${item.payload.lines.map((l) => `#${l.product_id} ${l.qty}`).join(', ')}`;
     case 'material_receipt':
       return `Terima material ${item.payload.request_uuid}: ${item.payload.lines.map((l) => `#${l.product_id} ${l.qty}`).join(', ')}`;
+    case 'tracking_consent':
+      return `Persetujuan pelacakan v${item.payload.version}: ${item.payload.accepted ? 'setuju' : 'menolak'}`;
+    case 'track_batch':
+      return `Jejak ${item.payload.points.length} titik${item.payload.spb_uuid ? ' (SPB)' : ''}`;
   }
 }

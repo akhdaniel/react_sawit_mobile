@@ -46,6 +46,9 @@ export const TX_PUSH_ORDER: readonly TransactionType[] = [
   // Sesudah tiket panen, pemupukan, dan perawatan: Simpan & Lanjutkan merujuk tiket yang dikirim di batch yang sama.
   'stage_confirm',
   'spb',
+  // Seperti di server: jejak setelah SPB yang dirujuknya; persetujuan sebelum jejak.
+  'tracking_consent',
+  'track_batch',
   'upkeep',
   'material_usage',
   // Seperti di server: setelah material, sebelum laporan; tindak lanjut sesudah inspeksi yang membuat temuannya.

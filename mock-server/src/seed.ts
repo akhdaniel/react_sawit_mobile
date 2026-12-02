@@ -244,7 +244,8 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
   ];
 
   const pks: SeedMaster['pks'] = [
-    { id: 1, code: 'PKS1', name: 'PKS Sawit Indah', estate_id: 1 },
+    // Area PKS sendiri: truk yang masuk radius dianggap tiba (rekam jejak SPB berhenti).
+    { id: 1, code: 'PKS1', name: 'PKS Sawit Indah', estate_id: 1, lat: BASE.lat - 0.02, lng: BASE.lng + 0.05, radius_m: 300 },
     { id: 2, code: 'PKSM', name: 'PKS Mitra Rokan', estate_id: null },
   ];
 

@@ -1,7 +1,7 @@
 /**
  * Tabel lokal milik HP (bukan master, bukan transaksi).
  */
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /** Key-value kecil: device_id, offset trusted-time, last_sync_at, dll. */
 export const appMeta = sqliteTable('app_meta', {
@@ -161,3 +161,43 @@ export const maintenanceVerificationQueue = sqliteTable('maintenance_verificatio
   createdBy: text('created_by'),
   fetchedAt: text('fetched_at').notNull(),
 });
+
+/**
+ * Sesi rekam jejak (F-4): kerani transport selama SPB, mandor bila mengaktifkan. Milik HP (bukan transaksi);
+ * titiknya dibungkus menjadi transaksi track_batch saat sinkron.
+ */
+export const trackSession = sqliteTable(
+  'track_session',
+  {
+    uuid: text('uuid').primaryKey(),
+    userId: integer('user_id').notNull(),
+    kind: text('kind', { enum: ['spb', 'mandor'] }).notNull(),
+    vehicleId: integer('vehicle_id'),
+    spbUuid: text('spb_uuid'),
+    startedAt: text('started_at').notNull(),
+    /** Batas otomatis berhenti (ISO): SPB 6 jam, mandor pukul 18.00. */
+    stopAt: text('stop_at').notNull(),
+    endedAt: text('ended_at'),
+    endReason: text('end_reason', { enum: ['manual', 'arrived_pks', 'max_duration', 'end_of_day', 'replaced'] }),
+    /** Batch yang membawa alasan berakhir ke ERP; kosong = belum dikirim. */
+    endBatchUuid: text('end_batch_uuid'),
+  },
+  (t) => [index('track_session_user_idx').on(t.userId)],
+);
+
+/** Titik perekam latar belakang yang lolos saring; batchUuid terisi setelah dibungkus ke track_batch. */
+export const trackPoint = sqliteTable(
+  'track_point',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionUuid: text('session_uuid').notNull(),
+    t: text('t').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    acc: real('acc'),
+    speed: real('speed'),
+    mocked: integer('mocked', { mode: 'boolean' }).notNull().default(false),
+    batchUuid: text('batch_uuid'),
+  },
+  (t) => [index('track_point_session_idx').on(t.sessionUuid, t.batchUuid)],
+);
