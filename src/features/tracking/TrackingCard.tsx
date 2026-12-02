@@ -1,6 +1,7 @@
 /**
- * Kartu rekam jejak di beranda: status sesi aktif (jumlah titik, sejak kapan) dengan tombol berhenti, atau sakelar
- * "Rekam jejak saya" untuk mandor. Persetujuan privasi diminta sekali sebelum rekaman pertama.
+ * Kartu rekam jejak di beranda: status sesi aktif (jumlah titik, jarak, sejak kapan) dengan tombol berhenti, atau sakelar
+ * "Rekam jejak saya" untuk mandor beserta ringkasan sesi terakhir. Persetujuan privasi diminta sekali sebelum rekaman
+ * pertama.
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -14,17 +15,17 @@ import { useSession } from '@/features/auth/session-store';
 import { t } from '@/i18n/id';
 import { colors, spacing } from '@/theme';
 
+import { fmtKm, hhmm } from './format';
 import { canTrack, MANDOR_TRACK_ROLES, useTracking } from './useTracking';
-
-const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
 export function TrackingCard() {
   const roles = useSession((s) => s.user?.roles ?? []);
-  const { consent, active, start, stop } = useTracking();
+  const { consent, sessions, active, start, stop } = useTracking();
   const [busy, setBusy] = useState(false);
   if (!canTrack(roles)) return null;
   const isMandor = roles.some((r) => MANDOR_TRACK_ROLES.includes(r));
   if (!active && !isMandor) return null;
+  const last = active ? null : (sessions.find((x) => x.endedAt && x.points > 0) ?? null);
 
   const onStart = async () => {
     if (consent !== 'accepted') {
@@ -59,9 +60,14 @@ export function TrackingCard() {
           <Txt style={{ fontWeight: '700' }}>{active ? t(active.kind === 'spb' ? 'tracking.activeSpb' : 'tracking.activeMandor') : t('tracking.idle')}</Txt>
           <Txt variant="small" style={{ color: colors.textMuted }}>
             {active
-              ? t('tracking.progress', { n: active.points, since: hhmm(active.startedAt), until: hhmm(active.stopAt) })
+              ? t('tracking.progress', { n: active.points, km: fmtKm(active.km), since: hhmm(active.startedAt), until: hhmm(active.stopAt) })
               : t('tracking.idleHint')}
           </Txt>
+          {last && (
+            <Txt variant="small" style={{ color: colors.textMuted }}>
+              {t('tracking.lastSession', { since: hhmm(last.startedAt), until: hhmm(last.lastAt ?? last.endedAt!), km: fmtKm(last.km), n: last.points })}
+            </Txt>
+          )}
         </View>
       </View>
       {active ? (

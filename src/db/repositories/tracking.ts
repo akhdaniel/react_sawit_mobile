@@ -8,7 +8,7 @@
  *   terakhir. Titik 5-menitan saat diam membedakan "berhenti" dari "jejak terputus" di server.
  * - Sesi berhenti otomatis: kerani transport masuk area PKS atau 6 jam; mandor pukul 18.00.
  */
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
 
 import { distanceM } from '../../lib/geo';
 import { MAX_TRACK_POINTS } from '../../sync/contract';
@@ -218,24 +218,68 @@ function lastKnownPoint(db: AppDatabase, sessionUuid: string): TrackPointRow | n
 }
 
 // ---- Tampilan ------------------------------------------------------------------------------------------------
+export interface RoutePoint {
+  t: string;
+  lat: number;
+  lng: number;
+}
+
+/** Titik sesi urut waktu: titik perekam lokal + titik di batch (titik lokal terkirim sudah dibersihkan). */
+function sessionPoints(db: AppDatabase, sessionUuid: string): RoutePoint[] {
+  const local = db
+    .select({ t: trackPoint.t, lat: trackPoint.lat, lng: trackPoint.lng })
+    .from(trackPoint)
+    .where(eq(trackPoint.sessionUuid, sessionUuid))
+    .all();
+  const sent = db
+    .select({ points: trackBatch.points })
+    .from(trackBatch)
+    .where(and(eq(trackBatch.sessionUuid, sessionUuid), ne(trackBatch.status, 'rejected')))
+    .all()
+    .flatMap((b) => b.points.map(({ t, lat, lng }) => ({ t, lat, lng })));
+  // Titik lokal yang sudah dibungkus juga ada di batch; titik penanda akhir sesi dikirim ulang: unik per waktu.
+  const byTime = new Map<string, RoutePoint>();
+  for (const p of [...local, ...sent]) byTime.set(p.t, p);
+  return [...byTime.values()].sort((a, b) => a.t.localeCompare(b.t));
+}
+
+export function routeKm(points: readonly RoutePoint[]): number {
+  let m = 0;
+  for (let i = 1; i < points.length; i++) m += distanceM(points[i - 1]!, points[i]!);
+  return m / 1000;
+}
+
 export interface SessionView extends TrackSessionRow {
   points: number;
   lastAt: string | null;
+  km: number;
 }
 
-/** Sesi terbaru (aktif dulu) beserta jumlah titik yang direkam. */
+/** Sesi terbaru (aktif dulu) beserta jumlah titik dan jarak yang direkam. */
 export function sessionViews(db: AppDatabase, userId: number, limit = 20): SessionView[] {
   const sessions = db.select().from(trackSession).where(eq(trackSession.userId, userId)).orderBy(desc(trackSession.startedAt)).limit(limit).all();
   return sessions.map((s) => {
-    const local = db.select({ t: trackPoint.t }).from(trackPoint).where(eq(trackPoint.sessionUuid, s.uuid)).all();
-    const sent = db
-      .select({ points: trackBatch.points })
-      .from(trackBatch)
-      .where(and(eq(trackBatch.sessionUuid, s.uuid), ne(trackBatch.status, 'rejected')))
-      .all()
-      .flatMap((b) => b.points);
-    // Titik lokal yang sudah dibungkus juga ada di batch: hitung waktu unik.
-    const times = [...new Set([...local.map((p) => p.t), ...sent.map((p) => p.t)])].sort();
-    return { ...s, points: times.length, lastAt: times.at(-1) ?? null };
+    const points = sessionPoints(db, s.uuid);
+    return { ...s, points: points.length, lastAt: points.at(-1)?.t ?? null, km: routeKm(points) };
   });
+}
+
+export interface SessionRoute extends SessionView {
+  route: RoutePoint[];
+}
+
+/** Rute sesi user yang dimulai pada rentang waktu [fromIso, toIso) — untuk lapisan Jejak di peta HP. */
+export function sessionRoutes(db: AppDatabase, userId: number, fromIso: string, toIso: string): SessionRoute[] {
+  const sessions = db
+    .select()
+    .from(trackSession)
+    .where(and(eq(trackSession.userId, userId), gte(trackSession.startedAt, fromIso), lt(trackSession.startedAt, toIso)))
+    .orderBy(asc(trackSession.startedAt))
+    .all();
+  return sessions
+    .map((s) => {
+      const route = sessionPoints(db, s.uuid);
+      return { ...s, route, points: route.length, lastAt: route.at(-1)?.t ?? null, km: routeKm(route) };
+    })
+    .filter((s) => s.route.length > 0);
 }

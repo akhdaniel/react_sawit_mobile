@@ -9,6 +9,7 @@ import {
   flushTrackBatches,
   localStopIso,
   recordLocations,
+  sessionRoutes,
   sessionViews,
   startSession,
   stopAtFor,
@@ -163,6 +164,28 @@ describe('rekam jejak', () => {
     );
     expect(db.select().from(trackPoint).all()).toEqual([]);
     expect(sessionViews(db, 7)[0]?.points).toBe(3);
+  });
+
+  it('rute & jarak sesi dari titik lokal dan titik batch (tanpa ganda), per tanggal lokal', () => {
+    const db = setup();
+    begin(db, 'mandor');
+    recordLocations(db, [loc(0, 60), loc(1, 60), loc(2, 60)]);
+    flushTrackBatches(
+      db,
+      () => 'cccccccc-0000-4000-8000-000000000001',
+      (mobileUuid, last, mocked) => ({ ...txCommon({ mobileUuid, lat: last.lat, lng: last.lng, mocked }), status: 'queued' as const }),
+    );
+    // Titik baru belum dibungkus: ikut rute bersama titik di batch.
+    recordLocations(db, [loc(3, 60)]);
+    const [view] = sessionViews(db, 7);
+    expect(view).toMatchObject({ points: 4, lastAt: loc(3).t });
+    expect(view!.km).toBeCloseTo(0.18, 2); // 3 langkah × 60 m
+    const day = (d: string, next: string) => sessionRoutes(db, 7, localStopIso(d, 420, 0), localStopIso(next, 420, 0));
+    const [route] = day('2026-12-01', '2026-12-02');
+    expect(route?.route.map((p) => p.t)).toEqual([loc(0).t, loc(1).t, loc(2).t, loc(3).t]);
+    expect(route).toMatchObject({ kind: 'mandor', points: 4 });
+    expect(day('2026-11-30', '2026-12-01')).toEqual([]);
+    expect(sessionRoutes(db, 8, localStopIso('2026-12-01', 420, 0), localStopIso('2026-12-02', 420, 0))).toEqual([]);
   });
 
   it('alasan berakhir ikut batch terakhir; tanpa titik baru dikirim penanda akhir; hanya sekali', () => {

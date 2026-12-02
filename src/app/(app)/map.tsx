@@ -1,11 +1,12 @@
 /**
- * Peta kebun polos (F-3): batas afdeling & blok, TPH, titik transaksi HP ini, dan temuan terbuka digambar dengan SVG
+ * Peta kebun polos (F-3): batas afdeling & blok, TPH, titik transaksi HP ini, temuan terbuka, dan rute rekam jejak
+ * pengguna ini (F-4) digambar dengan SVG
  * dari data lokal — tanpa tile dan tanpa API key, tetap jalan tanpa sinyal. Geser satu jari, cubit untuk zoom, ketuk
  * objek untuk rinciannya. Warna blok dari tiket panen HP ini saja (lihat repositories/field-map).
  */
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Path, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
@@ -25,9 +26,12 @@ import {
   type PointKind,
   type Severity,
 } from '@/db/repositories/field-map';
+import { localStopIso, sessionRoutes, type SessionRoute } from '@/db/repositories/tracking';
 import { useSession } from '@/features/auth/session-store';
 import { PanZoomController } from '@/features/map/pan-zoom';
 import { useSecurity } from '@/features/security/security-store';
+import { fmtKm, hhmm } from '@/features/tracking/format';
+import { canTrack } from '@/features/tracking/useTracking';
 import { t } from '@/i18n/id';
 import { geojsonCenter } from '@/lib/geo';
 import { boundsOf, fitProjection, INITIAL_VIEW, polygonPath, polygonPoints, type MapView } from '@/lib/map-view';
@@ -55,8 +59,10 @@ const KIND_COLOR: Record<PointKind, string> = {
   maintenance_ticket: '#0f766e',
   inspection: '#db2777',
 };
-type LayerKey = 'blocks' | 'tphs' | 'points' | 'findings';
-const LAYERS: readonly LayerKey[] = ['blocks', 'tphs', 'points', 'findings'];
+/** Sama dengan peta ERP. */
+const TRACK_COLOR: Record<SessionRoute['kind'], string> = { spb: '#0d6efd', mandor: '#6f42c1' };
+type LayerKey = 'blocks' | 'tphs' | 'points' | 'findings' | 'tracks';
+const LAYERS: readonly LayerKey[] = ['blocks', 'tphs', 'points', 'findings', 'tracks'];
 const WATCHED = [
   'afdeling',
   'block',
@@ -79,12 +85,15 @@ type Selected =
   | { type: 'tph'; item: MapTph }
   | { type: 'point'; item: MapPoint }
   | { type: 'finding'; item: MapFinding }
+  | { type: 'track'; item: SessionRoute }
   | { type: 'me' };
 
 export default function MapScreen() {
   const services = useServices();
   const { db, clock } = services;
   const afdIds = useSession((s) => s.user?.afdeling_ids ?? []);
+  const userId = useSession((s) => s.user?.id ?? 0);
+  const tracker = canTrack(useSession((s) => s.user?.roles ?? []));
   const fix = useSecurity((s) => s.lastFix);
   const today = clock.workDate();
   const [date, setDate] = useState(today);
@@ -93,12 +102,19 @@ export default function MapScreen() {
     tphs: true,
     points: true,
     findings: true,
+    tracks: true,
   });
   const [selected, setSelected] = useState<Selected | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationFailed, setLocationFailed] = useState(false);
 
   const data = useTableQuery([...WATCHED, date, afdIds.join('-')], () => mapLayers(db, date, afdIds));
+  const routes = useTableQuery(['track_session', 'track_point', 'track_batch', date, `user:${userId}`], () =>
+    tracker
+      ? sessionRoutes(db, userId, localStopIso(date, clock.utcOffsetMinutes, 0), localStopIso(shiftDate(date, 1), clock.utcOffsetMinutes, 0))
+      : [],
+  );
+  const layerKeys = tracker ? LAYERS : LAYERS.filter((l) => l !== 'tracks');
 
   // ---- Ukuran & proyeksi -----------------------------------------------------------------------------------
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -109,8 +125,9 @@ export default function MapScreen() {
         ...data.afdelings.flatMap((a) => polygonPoints(a.geojson)),
         ...data.blocks.flatMap((b) => polygonPoints(b.geojson)),
         ...data.tphs,
+        ...routes.flatMap((r) => r.route),
       ]),
-    [data],
+    [data, routes],
   );
   const project = useMemo(
     () => (bounds && size.width > 0 ? fitProjection(bounds, size.width, size.height) : null),
@@ -146,7 +163,7 @@ export default function MapScreen() {
         {[today, shiftDate(today, -1), shiftDate(today, -2)].map((d) => (
           <Chip key={d} label={dateLabel(d)} selected={d === date} onPress={() => setDate(d)} />
         ))}
-        {LAYERS.map((l) => (
+        {layerKeys.map((l) => (
           <Chip key={l} label={t(`map.layer.${l}`)} selected={layers[l]} onPress={() => setLayers((x) => ({ ...x, [l]: !x[l] }))} />
         ))}
       </ScrollView>
@@ -252,6 +269,32 @@ export default function MapScreen() {
                     />
                   );
                 })}
+              {layers.tracks &&
+                routes.map((r) => {
+                  const pts = r.route.map((pt) => project(pt));
+                  const isSel = selected?.type === 'track' && selected.item.uuid === r.uuid;
+                  const ends: [typeof pts[number], string][] = [
+                    [pts[0]!, '#198754'],
+                    [pts[pts.length - 1]!, '#dc3545'],
+                  ];
+                  const select = () => setSelected({ type: 'track', item: r });
+                  return (
+                    <G key={`r${r.uuid}`} onPress={select}>
+                      <Polyline
+                        points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
+                        fill="none"
+                        stroke={TRACK_COLOR[r.kind]}
+                        strokeOpacity={0.85}
+                        strokeWidth={(isSel ? 6 : 4) / s}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                      {ends.map(([p, color], i) => (
+                        <Circle key={i} cx={p.x} cy={p.y} r={6 / s} fill={color} stroke="#fff" strokeWidth={2 / s} />
+                      ))}
+                    </G>
+                  );
+                })}
               {fix &&
                 (() => {
                   const p = project(fix);
@@ -297,6 +340,15 @@ export default function MapScreen() {
               {POINT_KINDS.map((k) => (
                 <Legend key={k} color={KIND_COLOR[k]} label={t(`map.kind.${k}`)} />
               ))}
+            </View>
+          )}
+          {tracker && layers.tracks && routes.length > 0 && (
+            <View style={[styles.legend, { marginTop: spacing.sm }]}>
+              {(['spb', 'mandor'] as const).map((k) => (
+                <Legend key={k} color={TRACK_COLOR[k]} label={`${t(`map.track.${k}`)} (${routes.filter((r) => r.kind === k).length})`} line />
+              ))}
+              <Legend color="#198754" label={t('map.track.start')} />
+              <Legend color="#dc3545" label={t('map.track.end')} />
             </View>
           )}
           <Txt variant="small" style={styles.note}>
@@ -377,6 +429,25 @@ function SelectedCard({ selected, blockCode }: { selected: Selected; blockCode: 
         </Card>
       );
     }
+    case 'track': {
+      const r = selected.item;
+      return (
+        <Card padded>
+          <Legend color={TRACK_COLOR[r.kind]} label={t(`map.track.${r.kind}`)} line />
+          <Txt>
+            {t('map.track.summary', {
+              since: hhmm(r.startedAt),
+              until: r.endedAt ? hhmm(r.lastAt ?? r.endedAt) : t('map.track.recording'),
+              km: fmtKm(r.km),
+              n: r.points,
+            })}
+          </Txt>
+          <Txt variant="small" style={styles.note}>
+            {t('map.track.note')}
+          </Txt>
+        </Card>
+      );
+    }
     case 'me':
       return (
         <Card padded>
@@ -386,10 +457,10 @@ function SelectedCard({ selected, blockCode }: { selected: Selected; blockCode: 
   }
 }
 
-function Legend({ color, label, square }: { color: string; label: string; square?: boolean }) {
+function Legend({ color, label, square, line }: { color: string; label: string; square?: boolean; line?: boolean }) {
   return (
     <View style={styles.legendItem}>
-      <View style={[styles.swatch, { backgroundColor: color, borderRadius: square ? 3 : 7 }]} />
+      <View style={[styles.swatch, { backgroundColor: color, borderRadius: square ? 3 : 7 }, line && styles.swatchLine]} />
       <Txt variant="small">{label}</Txt>
     </View>
   );
@@ -443,5 +514,6 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   swatch: { width: 14, height: 14 },
+  swatchLine: { width: 18, height: 4, borderRadius: 2 },
   note: { color: colors.textMuted, marginTop: spacing.xs },
 });

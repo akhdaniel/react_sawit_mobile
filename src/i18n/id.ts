@@ -562,8 +562,9 @@ export const id = {
       outside_block: 'Di luar blok',
       material_request: 'Permintaan material',
       over_stock: 'Melebihi stok gudang',
-      long_stop: 'Berhenti lama di luar TPH/PKS',
+      long_stop: 'Berhenti lama',
       signal_gap: 'Jejak terputus',
+      no_track: 'SPB tanpa jejak',
     },
     error: {
       unknown_target: 'Item tidak ditemukan',
@@ -864,7 +865,8 @@ export const id = {
     startMandor: 'Rekam jejak saya',
     activeSpb: 'Merekam jejak angkut SPB',
     activeMandor: 'Merekam jejak kerja',
-    progress: '{n} titik · sejak {since} · berhenti otomatis {until}',
+    progress: '{n} titik · {km} km · sejak {since} · berhenti otomatis {until}',
+    lastSession: 'Terakhir: {since}–{until} · {km} km · {n} titik',
     stop: 'Berhenti merekam',
     arrive: 'Selesai angkut',
     confirmStop: 'Hentikan rekam jejak sekarang?',
@@ -884,7 +886,16 @@ export const id = {
   },
   map: {
     title: 'Peta kebun',
-    layer: { blocks: 'Blok', tphs: 'TPH', points: 'Transaksi', findings: 'Temuan' },
+    layer: { blocks: 'Blok', tphs: 'TPH', points: 'Transaksi', findings: 'Temuan', tracks: 'Jejak' },
+    track: {
+      spb: 'Jejak angkut SPB',
+      mandor: 'Jejak kerja',
+      summary: '{since}–{until} · {km} km · {n} titik',
+      recording: 'masih merekam',
+      start: 'Mulai',
+      end: 'Akhir',
+      note: 'Jejak rekaman HP ini. Berhenti lama dan jejak terputus dinilai di ERP.',
+    },
     status: { restan: 'Restan', harvested: 'Sudah dipanen', planned: 'Rencana panen', none: 'Tidak ada panen' },
     kind: {
       attendance: 'Absen',
