@@ -116,6 +116,14 @@ describe('ringkasan harian (GET /summary)', () => {
     const bare = summaryResponse(1, '2026-10-18', { quality: null, findings: null, plan: { target_bunch: 0, target_ha: 0, taksasi_kg: null } });
     expect(summaryResponseSchema.safeParse(bare).success).toBe(true);
   });
+  it('bagian jejak (F-4): terisi, null, atau tidak ada (server/cache versi lama)', () => {
+    const tracks = { trips: 2, km: 14.3, long_stop: 1, signal_gap: 0, no_track: 1 };
+    expect(summaryResponseSchema.parse(summaryResponse(1, '2026-10-18', { tracks })).tracks).toEqual(tracks);
+    expect(summaryResponseSchema.parse(summaryResponse(1, '2026-10-18', { tracks: null })).tracks).toBeNull();
+    const { tracks: _omit, ...old } = summaryResponse(1, '2026-10-18', { tracks: null });
+    expect(summaryResponseSchema.safeParse(old).success).toBe(true);
+    expect(summaryResponseSchema.safeParse(summaryResponse(1, '2026-10-18', { tracks: { ...tracks, km: -1 } })).success).toBe(false);
+  });
   it('menolak angka negatif dan skor di atas 100', () => {
     expect(summaryResponseSchema.safeParse(summaryResponse(1, '2026-10-18', { restan: { bunches: -1, bunches_7d: 0 } })).success).toBe(false);
     const q = { inspections: 1, avg_score_pct: 101, failed: 0 };

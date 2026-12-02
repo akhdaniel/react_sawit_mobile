@@ -229,7 +229,7 @@ export function createApp(store: Store) {
 
   // ---- Ringkasan harian --------------------------------------------------
   // Versi sederhana dari ERP: produksi, rencana, HK, dan antrean persetujuan dari transaksi HP; restan, timbang,
-  // perawatan, mutu, dan temuan tidak dihitung di mock (nol/kosong).
+  // perawatan, mutu, temuan, dan jejak tidak dihitung di mock (nol/kosong).
   api.get('/summary', requireAuth, (req, res) => {
     const { user } = (req as Authed).session;
     if (!user.roles.some((r) => r === 'asisten' || r === 'manajer')) throw new HttpError(403, 'forbidden', 'hanya asisten atau manajer');
@@ -269,6 +269,7 @@ export function createApp(store: Store) {
       pending: { approvals: awaitingApproval([afdelingId]).length, unverified_tickets: 0 },
       quality: null,
       findings: null,
+      tracks: null,
     });
   });
 

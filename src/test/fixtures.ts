@@ -216,6 +216,7 @@ export function summaryResponse(afdelingId = 1, date = '2026-10-18', overrides: 
     pending: { approvals: 3, unverified_tickets: 4 },
     quality: { inspections: 2, avg_score_pct: 88.5, failed: 0 },
     findings: { open: 5, critical: 1, overdue: 2 },
+    tracks: { trips: 3, km: 21.4, long_stop: 1, signal_gap: 0, no_track: 0 },
     server_time: '2026-10-18T09:00:00.000Z',
     ...overrides,
   };

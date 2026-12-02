@@ -955,6 +955,12 @@ export const id = {
     inspections: '{count} inspeksi · {failed} tidak lulus',
     findings: 'Temuan terbuka',
     findingsSub: 'Kritis {critical} · lewat tenggat {overdue}',
+    tracks: 'Jejak lapangan',
+    trips: 'Trip terekam',
+    tripsKm: '{km} km',
+    trackEvents: 'Kejadian jejak',
+    trackEventsSub: 'Berhenti lama {stop} · terputus {gap} · SPB tanpa jejak {noTrack}',
+    trackEventsHint: 'Rincian di ERP: Jejak Lapangan › Kejadian Jejak.',
   },
   report: {
     title: 'Laporan harian',

@@ -70,8 +70,9 @@ export default function SummaryScreen() {
   const names = useTableQuery(['afdeling'], () =>
     afdIds.length ? new Map(db.select().from(afdeling).where(inArray(afdeling.id, afdIds)).all().map((a) => [a.id, a.name])) : new Map<number, string>(),
   );
-  const dates = useTableQuery(['daily_summary'], () => summaryDates(db, currentAfd));
-  const cached = useTableQuery(['daily_summary'], () => cachedSummary(db, currentAfd, date));
+  // Afdeling & tanggal ikut kunci: tanpa itu query tidak dijalankan ulang saat chip diganti.
+  const dates = useTableQuery(['daily_summary', `afd:${currentAfd}`], () => summaryDates(db, currentAfd));
+  const cached = useTableQuery(['daily_summary', `afd:${currentAfd}`, date], () => cachedSummary(db, currentAfd, date));
   const dateChoices = [...new Set([today, shiftDate(today, -1), ...dates])].sort().reverse();
   const dateLabel = (d: string) => (d === today ? t('summary.today') : d === shiftDate(today, -1) ? t('summary.yesterday') : d);
 
@@ -192,6 +193,25 @@ export default function SummaryScreen() {
               />
             )}
           </View>
+
+          {s.tracks && (
+            <>
+              <SectionTitle>{t('summary.tracks')}</SectionTitle>
+              <View style={styles.grid}>
+                <Stat icon="map-marker-path" label={t('summary.trips')} value={num(s.tracks.trips)} sub={t('summary.tripsKm', { km: num(s.tracks.km, 1) })} />
+                <Stat
+                  icon="map-marker-alert"
+                  label={t('summary.trackEvents')}
+                  value={num(s.tracks.long_stop + s.tracks.signal_gap + s.tracks.no_track)}
+                  sub={t('summary.trackEventsSub', { stop: s.tracks.long_stop, gap: s.tracks.signal_gap, noTrack: s.tracks.no_track })}
+                  tone={s.tracks.no_track > 0 ? 'danger' : s.tracks.long_stop + s.tracks.signal_gap > 0 ? 'warning' : 'success'}
+                />
+              </View>
+              <Txt variant="small" style={styles.fetched}>
+                {t('summary.trackEventsHint')}
+              </Txt>
+            </>
+          )}
         </>
       )}
     </Screen>

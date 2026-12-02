@@ -279,6 +279,8 @@ export const summaryResponseSchema = z.object({
   /** Kosong bila modul inspeksi tidak terpasang. */
   quality: z.object({ inspections: n, avg_score_pct: z.number().min(0).max(100).nullable(), failed: n }).nullable(),
   findings: z.object({ open: n, critical: n, overdue: n }).nullable(),
+  /** Jejak HP afdeling hari itu (F-4); kosong bila modul tracking tidak terpasang atau server/cache versi lama. */
+  tracks: z.object({ trips: n, km: z.number().nonnegative(), long_stop: n, signal_gap: n, no_track: n }).nullish(),
   server_time: serverTime,
 });
 export type AfdelingSummary = z.infer<typeof summaryResponseSchema>;
