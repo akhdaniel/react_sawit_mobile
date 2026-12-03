@@ -274,6 +274,61 @@ export const inspectionFollowupPayloadSchema = z.object({
   photo_ids: z.array(uuid),
 });
 
+/**
+ * Permintaan material gudang afdeling (mandor rawat): selalu menunggu keputusan asisten; setelah disetujui menjadi
+ * transfer internal draft gudang estate → gudang afdeling. uom = nama satuan produk di master (harus sama di server).
+ */
+export const materialRequestLineSchema = z.object({ product_id: id, qty: z.number().positive(), uom: z.string().min(1) });
+export const materialRequestPayloadSchema = z
+  .object({
+    work_date: isoDate,
+    afdeling_id: id,
+    block_id: id.nullable(),
+    activity_id: id.nullable(),
+    lines: z.array(materialRequestLineSchema).min(1),
+    note: z.string().nullable(),
+  })
+  .refine((p) => new Set(p.lines.map((l) => l.product_id)).size === p.lines.length, {
+    message: 'material tidak boleh dobel',
+    path: ['lines'],
+  });
+
+/** Konfirmasi terima: transfer divalidasi sebanyak qty (sisa dibatalkan); qty 0 = material itu tidak diterima. */
+export const materialReceiptLineSchema = z.object({ product_id: id, qty: z.number().nonnegative() });
+export const materialReceiptPayloadSchema = z.object({
+  request_uuid: uuid,
+  lines: z.array(materialReceiptLineSchema).min(1),
+  note: z.string().nullable(),
+});
+
+/** Persetujuan privasi pekerja sebelum jejak lokasinya direkam (versi teks yang ditampilkan HP). */
+export const trackingConsentPayloadSchema = z.object({ version: z.string().min(1), accepted: z.boolean() });
+
+/** Titik jejak: t = waktu GPS; acc = akurasi (m); speed = m/detik (kosong bila HP tidak tahu). */
+export const trackPointSchema = z.object({
+  t: z.iso.datetime({ offset: true }),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  acc: z.number().nonnegative().nullable(),
+  speed: z.number().nullable(),
+});
+export type TrackPoint = z.infer<typeof trackPointSchema>;
+export const MAX_TRACK_POINTS = 500;
+/** Alasan sesi rekam berakhir; dikirim pada batch terakhir sesi agar ERP menutup trip. */
+export const TRACK_END_REASONS = ['arrived_pks', 'manual', 'max_duration', 'end_of_day', 'replaced'] as const;
+export type TrackEndReason = (typeof TRACK_END_REASONS)[number];
+
+/** Sekumpulan titik satu sesi rekam (kerani transport selama SPB, mandor bila diaktifkan); satu trip ERP per sesi. */
+export const trackBatchPayloadSchema = z
+  .object({
+    session_uuid: uuid,
+    vehicle_id: id.nullable(),
+    spb_uuid: uuid.nullable(),
+    points: z.array(trackPointSchema).min(1).max(MAX_TRACK_POINTS),
+    end_reason: z.enum(TRACK_END_REASONS).nullable(),
+  })
+  .refine((p) => p.points.every((pt, i) => i === 0 || pt.t >= p.points[i - 1]!.t), { message: 'titik harus urut waktu', path: ['points'] });
+
 export const txPayloadSchemas = {
   attendance: attendancePayloadSchema,
   assignment: assignmentPayloadSchema,
@@ -288,6 +343,10 @@ export const txPayloadSchemas = {
   stage_confirm: stageConfirmPayloadSchema,
   inspection: inspectionPayloadSchema,
   inspection_followup: inspectionFollowupPayloadSchema,
+  material_request: materialRequestPayloadSchema,
+  material_receipt: materialReceiptPayloadSchema,
+  tracking_consent: trackingConsentPayloadSchema,
+  track_batch: trackBatchPayloadSchema,
 } as const;
 
 export type TxTypeName = keyof typeof txPayloadSchemas;
@@ -311,6 +370,10 @@ export const txItemSchema = z.discriminatedUnion('type', [
   itemOf('stage_confirm'),
   itemOf('inspection'),
   itemOf('inspection_followup'),
+  itemOf('material_request'),
+  itemOf('material_receipt'),
+  itemOf('tracking_consent'),
+  itemOf('track_batch'),
 ]);
 export type TxItem = z.infer<typeof txItemSchema>;
 

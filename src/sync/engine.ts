@@ -28,7 +28,8 @@ import {
 import type { AppDatabase } from '../db/types';
 import { AuthRequiredError } from './api-client';
 import { replacePresentWorkers } from '../db/repositories/presence';
-import type { MasterRecord, MasterResponse, PresentWorker, TxItem, VerificationsResponse } from './contract';
+import { saveSummary } from '../db/repositories/summary';
+import type { AfdelingSummary, MasterRecord, MasterResponse, PresentWorker, TxItem, VerificationsResponse } from './contract';
 import { MAX_TX_BATCH } from './contract';
 import { ApiError, NetworkError } from './http';
 
@@ -43,9 +44,21 @@ export interface SyncApi {
   getVerifications(): Promise<Pick<VerificationsResponse, 'items' | 'fertilization_items' | 'maintenance_items'>>;
   /** Absensi masuk tanggal kerja dari HP mana pun di afdeling user. */
   getPresentWorkers(date: string): Promise<{ items: PresentWorker[] }>;
+  /** Ringkasan harian satu afdeling (asisten/manajer). */
+  getSummary(afdelingId: number, date: string): Promise<AfdelingSummary>;
 }
 
-export type SyncStep = 'push' | 'photos' | 'status' | 'master' | 'workplan' | 'approvals' | 'verifications' | 'presence' | 'heartbeat';
+export type SyncStep =
+  | 'push'
+  | 'photos'
+  | 'status'
+  | 'master'
+  | 'workplan'
+  | 'approvals'
+  | 'verifications'
+  | 'presence'
+  | 'summary'
+  | 'heartbeat';
 export const SYNC_STEPS: readonly SyncStep[] = [
   'push',
   'photos',
@@ -55,6 +68,7 @@ export const SYNC_STEPS: readonly SyncStep[] = [
   'approvals',
   'verifications',
   'presence',
+  'summary',
   'heartbeat',
 ];
 
@@ -92,6 +106,8 @@ export interface SyncDeps {
   verificationEnabled?: boolean;
   /** Tarik kehadiran hari ini dari server (mandor, kerani, asisten): pekerja bantuan dari HP lain. */
   presenceEnabled?: boolean;
+  /** Afdeling yang ringkasan hariannya (hari ini & kemarin) ditarik (asisten, manajer). */
+  summaryAfdelingIds?: number[];
   batchSize?: number;
   statusChunk?: number;
   photoLimit?: number;
@@ -246,6 +262,26 @@ async function pullPresence(d: SyncDeps): Promise<void> {
   }
 }
 
+/** Hari cache ringkasan yang disimpan (termasuk hari ini). */
+const SUMMARY_KEEP_DAYS = 7;
+
+async function pullSummary(d: SyncDeps): Promise<void> {
+  const ids = d.summaryAfdelingIds ?? [];
+  if (!ids.length) return;
+  const today = d.workDate();
+  try {
+    for (const afd of ids) {
+      for (const date of [today, shiftDate(today, -1)]) {
+        saveSummary(d.db, await d.api.getSummary(afd, date), d.nowIso(), shiftDate(today, -(SUMMARY_KEEP_DAYS - 1)));
+      }
+    }
+  } catch (err) {
+    // Server lama belum punya endpoint ini: menu ringkasan menampilkan "belum ada data".
+    if (err instanceof ApiError && err.status === 404) return;
+    throw err;
+  }
+}
+
 async function sendHeartbeat(d: SyncDeps): Promise<void> {
   await d.api.heartbeat({
     app_version: d.appVersion,
@@ -266,6 +302,7 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
     ['approvals', () => pullApprovals(d, r)],
     ['verifications', () => pullVerifications(d, r)],
     ['presence', () => pullPresence(d)],
+    ['summary', () => pullSummary(d)],
     ['heartbeat', () => sendHeartbeat(d)],
   ];
   try {

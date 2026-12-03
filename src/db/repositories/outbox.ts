@@ -4,8 +4,8 @@
  * - Antrean = status queued + sent (sent = sudah dikirim tetapi hasilnya belum pasti, mis.
  *   koneksi putus di tengah; dikirim ulang dengan aman karena idempoten per mobile_uuid).
  * - Urutan kirim mengikuti dependensi bisnis: absen → penugasan → panen → lanjutkan tahap tiket → SPB →
- *   pemupukan → perawatan → rawat & material (versi lama) → inspeksi → tindak lanjut temuan → laporan →
- *   approval, lalu waktu pembuatan.
+ *   pemupukan → perawatan → rawat & material (versi lama) → inspeksi → tindak lanjut temuan → permintaan &
+ *   terima material gudang → laporan → approval, lalu waktu pembuatan.
  * - Hanya kolom status/meta server yang diperbarui — kolom bisnis tidak pernah disentuh.
  */
 import { and, asc, eq, getTableColumns, gte, inArray, isNotNull, ne } from 'drizzle-orm';
@@ -25,6 +25,7 @@ import {
   harvestTicket,
   inspectionFinding,
   maintenanceTicket,
+  materialRequest,
   photo,
   spb,
   spbLine,
@@ -45,11 +46,17 @@ export const TX_PUSH_ORDER: readonly TransactionType[] = [
   // Sesudah tiket panen, pemupukan, dan perawatan: Simpan & Lanjutkan merujuk tiket yang dikirim di batch yang sama.
   'stage_confirm',
   'spb',
+  // Seperti di server: jejak setelah SPB yang dirujuknya; persetujuan sebelum jejak.
+  'tracking_consent',
+  'track_batch',
   'upkeep',
   'material_usage',
   // Seperti di server: setelah material, sebelum laporan; tindak lanjut sesudah inspeksi yang membuat temuannya.
   'inspection',
   'inspection_followup',
+  // Seperti di server: permintaan material sebelum konfirmasi terimanya.
+  'material_request',
+  'material_receipt',
   'daily_report',
   'approval_decision',
 ];
@@ -245,6 +252,7 @@ export function listAwaitingPost(
       spb,
       fertilization_ticket: fertilizationTicket,
       maintenance_ticket: maintenanceTicket,
+      material_request: materialRequest,
     } as const;
     for (const type of Object.keys(watched) as (keyof typeof watched)[]) {
       const table = watched[type];

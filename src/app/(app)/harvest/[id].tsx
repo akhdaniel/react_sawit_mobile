@@ -19,7 +19,8 @@ import { useVerifyLabel } from '@/features/entry/StageContinue';
 import { reasonLabel } from '@/features/common/reason';
 import { DocumentStatus } from '@/features/entry/DocumentStatus';
 import { totalBunches } from '@/features/harvest/calc';
-import { encodeTicketQr } from '@/features/harvest/qr';
+import { encodeTicketQr, type TicketQr } from '@/features/harvest/qr';
+import { NfcTicketWriteButton } from '@/features/nfc/NfcTicketWriteButton';
 import { continueTicket } from '@/features/harvest/stage';
 import { printWithSavedPrinter, PrinterNotConfiguredError } from '@/features/transport/print';
 import { buildTicketReceipt } from '@/features/transport/receipts';
@@ -56,7 +57,7 @@ export default function HarvestTicketScreen() {
     );
   }
 
-  const qr = encodeTicketQr({
+  const ticketData: TicketQr = {
     uuid: tk.mobileUuid,
     ticketNo: tk.ticketNo,
     blockCode: tk.blockCode,
@@ -65,7 +66,8 @@ export default function HarvestTicketScreen() {
     estKg: tk.estKg,
     workDate: tk.workDate,
     looseFruitKg: tk.looseFruitKg,
-  });
+  };
+  const qr = encodeTicketQr(ticketData);
 
   const print = async () => {
     setPrinting(true);
@@ -147,6 +149,8 @@ export default function HarvestTicketScreen() {
       )}
       <Button kind="outline" icon="form-select" label={t('entry.viewForm')} onPress={() => router.push({ pathname: '/harvest/entry/[id]', params: { id: tk.mobileUuid } })} />
       <Button kind="outline" icon="printer" label={t('harvest.print')} busy={printing} onPress={() => void print()} />
+      {/* Tag hanya untuk tiket yang masih bisa dimuat SPB. */}
+      {!corrected && !tk.transported && tk.status !== 'rejected' && <NfcTicketWriteButton ticket={ticketData} />}
       {/* Tiket yang sudah dimuat SPB tidak bisa dikoreksi (server menolak ticket_already_transported). */}
       {!corrected && !tk.transported && (
         <Button

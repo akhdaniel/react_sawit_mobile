@@ -21,7 +21,16 @@ export const serverTime = z.iso.datetime({ offset: true });
 /** UUID database Odoo: membedakan ganti alamat server yang sama dari pindah ke server lain. */
 export const serverId = z.string().min(1);
 
-export const ROLES = ['mandor_panen', 'kerani_panen', 'mandor_rawat', 'kerani_rawat', 'kerani_transport', 'asisten', 'inspektur'] as const;
+export const ROLES = [
+  'mandor_panen',
+  'kerani_panen',
+  'mandor_rawat',
+  'kerani_rawat',
+  'kerani_transport',
+  'asisten',
+  'inspektur',
+  'manajer',
+] as const;
 export const roleSchema = z.enum(ROLES);
 export type Role = z.infer<typeof roleSchema>;
 
@@ -114,6 +123,8 @@ export const txDocumentSchema = z.object({
   net_kg: z.number().nullish(),
   /** Tahap ERP (mis. Verifikasi Mandor); kosong bila dokumen tidak bertahap. */
   stage: z.string().nullish(),
+  /** Tiket panen sudah dimuat SPB (dari HP mana pun atau di ERP); kosong untuk dokumen lain / server lama. */
+  transported: z.boolean().nullish(),
 });
 export type TxDocument = z.infer<typeof txDocumentSchema>;
 export const transactionStatusResponseSchema = z.object({
@@ -251,6 +262,28 @@ export const presentWorkersResponseSchema = z.object({
   items: z.array(presentWorkerSchema),
   server_time: serverTime,
 });
+
+// ---- Ringkasan harian (asisten/manajer, baca saja) -------------------------
+const kg = z.number().nonnegative();
+const n = z.int().nonnegative();
+export const summaryResponseSchema = z.object({
+  date: z.iso.date(),
+  afdeling_id: id,
+  production: z.object({ tickets: n, harvesters: n, bunches: n, est_kg: kg, net_kg: kg }),
+  /** taksasi_kg kosong bila tidak ada taksasi untuk hari itu atau modul inspeksi tidak terpasang. */
+  plan: z.object({ target_bunch: n, target_ha: z.number().nonnegative(), taksasi_kg: kg.nullable() }),
+  restan: z.object({ bunches: n, bunches_7d: n }),
+  attendance: z.object({ present: n, late: n, absent: n }),
+  upkeep: z.object({ fertilization_tickets: n, fertilizer_kg: kg, maintenance_tickets: n, maintenance_hk: z.number().nonnegative() }),
+  pending: z.object({ approvals: n, unverified_tickets: n }),
+  /** Kosong bila modul inspeksi tidak terpasang. */
+  quality: z.object({ inspections: n, avg_score_pct: z.number().min(0).max(100).nullable(), failed: n }).nullable(),
+  findings: z.object({ open: n, critical: n, overdue: n }).nullable(),
+  /** Jejak HP afdeling hari itu (F-4); kosong bila modul tracking tidak terpasang atau server/cache versi lama. */
+  tracks: z.object({ trips: n, km: z.number().nonnegative(), long_stop: n, signal_gap: n, no_track: n }).nullish(),
+  server_time: serverTime,
+});
+export type AfdelingSummary = z.infer<typeof summaryResponseSchema>;
 
 // ---- Device --------------------------------------------------------------
 export const heartbeatRequestSchema = z.object({

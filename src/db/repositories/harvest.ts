@@ -13,7 +13,7 @@
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 
 import { estKg, findRate, premiEstimate, type BunchCounts, type PremiEstimate } from '../../features/harvest/calc';
-import { afdeling, block, employee, harvestRate, harvestTicket, spb, spbLine, subBlok, tph } from '../schema';
+import { afdeling, block, employee, harvestRate, harvestTicket, spb, spbLine, subBlok, tph, txDocument } from '../schema';
 import type { AppDatabase } from '../types';
 import { presentEmployeeIds } from './attendance';
 import { insertPhoto, linkPhoto, type NewPhoto } from './photos';
@@ -212,7 +212,10 @@ export function ticketPremi(
   return { bjrKg, estKg: estKg(counts, bjrKg), premi: premiEstimate(counts, bjrKg, rate, terrainClassId) };
 }
 
-/** UUID tiket yang sudah masuk SPB yang tidak ditolak. */
+/**
+ * UUID tiket yang sudah masuk SPB: SPB tidak ditolak di HP ini, atau terangkut menurut status dokumen dari server
+ * (SPB yang dibuat kerani transport di HP lain atau di ERP).
+ */
 export function transportedTicketUuids(db: AppDatabase): Set<string> {
   const rows = db
     .select({ u: spbLine.harvestTicketUuid })
@@ -220,7 +223,8 @@ export function transportedTicketUuids(db: AppDatabase): Set<string> {
     .innerJoin(spb, eq(spb.mobileUuid, spbLine.spbUuid))
     .where(ne(spb.status, 'rejected'))
     .all();
-  return new Set(rows.map((r) => r.u));
+  const fromServer = db.select({ u: txDocument.mobileUuid }).from(txDocument).where(eq(txDocument.transported, true)).all();
+  return new Set([...rows, ...fromServer].map((r) => r.u));
 }
 
 export interface TicketView extends HarvestTicketRow {

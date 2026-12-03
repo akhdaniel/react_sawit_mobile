@@ -19,7 +19,7 @@ import { Sheet } from '@/components/Sheet';
 import { TextField } from '@/components/TextField';
 import { Txt } from '@/components/Txt';
 import { useTableQuery } from '@/db/provider';
-import { ticketViews } from '@/db/repositories/harvest';
+import { ticketViews, transportedTicketUuids } from '@/db/repositories/harvest';
 import { spbLoadLines, spbTotals, type SpbTicket } from '@/db/repositories/transport';
 import { employee, harvestTicket, pks, spb, vehicle } from '@/db/schema';
 import { useSession } from '@/features/auth/session-store';
@@ -27,7 +27,10 @@ import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCaptu
 import { totalBunches } from '@/features/harvest/calc';
 import { parseTicketQr } from '@/features/harvest/qr';
 import { saveSpb } from '@/features/transport/actions';
+import { NfcTicketScanner } from '@/features/nfc/NfcTicketScanner';
 import { QrScanner } from '@/features/transport/QrScanner';
+import { scanDecision } from '@/features/transport/scan';
+import { useTracking } from '@/features/tracking/useTracking';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
 import { colors, radius, spacing } from '@/theme';
@@ -37,6 +40,7 @@ export default function NewSpbScreen() {
   const { db, clock } = services;
   const workDate = clock.workDate();
   const afdelingIds = useSession((s) => s.user?.afdeling_ids ?? []);
+  const tracking = useTracking();
   const { parent } = useLocalSearchParams<{ parent?: string }>();
 
   const parentSpb = useMemo(() => (parent ? (db.select().from(spb).where(eq(spb.mobileUuid, parent)).get() ?? null) : null), [parent, db]);
@@ -79,6 +83,7 @@ export default function NewSpbScreen() {
     setTickets((cur) => cur.map((c) => (c.uuid === uuid ? { ...c, ...patch } : c)));
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [nfcScanning, setNfcScanning] = useState(false);
   const [picking, setPicking] = useState(false);
   const [camera, setCamera] = useState(false);
   const [lastScan, setLastScan] = useState<string | undefined>();
@@ -105,6 +110,11 @@ export default function NewSpbScreen() {
     const qr = parseTicketQr(raw);
     if (!qr) {
       setLastScan(t('transport.scanInvalid'));
+      return;
+    }
+    const carried = new Set(initialTickets.map((x) => x.uuid));
+    if (scanDecision(qr.uuid, tickets, transportedTicketUuids(db), carried) === 'transported') {
+      setLastScan(t('transport.scanTransported', { no: qr.ticketNo }));
       return;
     }
     addTicket({
@@ -144,6 +154,18 @@ export default function NewSpbScreen() {
       if (!r.ok) {
         Alert.alert(t('transport.title'), r.issues.map((i) => `• ${t(`transport.error.${i.code}`, { tickets: (i.tickets ?? []).join(', ') })}`).join('\n'));
         return;
+      }
+      // F-4: jejak angkut direkam selama SPB; persetujuan privasi diminta sekali sebelum rekaman pertama.
+      if (tracking.consent === 'none') {
+        router.replace({
+          pathname: '/tracking-consent',
+          params: { next: 'spb', spbUuid: r.mobileUuid, vehicleId: String(vehicleId ?? ''), then: r.mobileUuid },
+        });
+        return;
+      }
+      if (tracking.consent === 'accepted') {
+        const failure = await tracking.start('spb', { spbUuid: r.mobileUuid, vehicleId });
+        if (failure) Alert.alert(t('tracking.title'), t(`tracking.failure.${failure}`));
       }
       router.replace({ pathname: '/transport/[id]', params: { id: r.mobileUuid, fresh: '1' } });
     } finally {
@@ -201,11 +223,8 @@ export default function NewSpbScreen() {
       </Card>
 
       <SectionTitle>{t('transport.tickets', { count: tickets.length })}</SectionTitle>
-      <View style={styles.row2}>
-        <View style={{ flex: 1 }}>
-          <Button icon="qrcode-scan" label={t('transport.scan')} onPress={() => setScanning(true)} />
-        </View>
-      </View>
+      <Button icon="qrcode-scan" label={t('transport.scan')} onPress={() => setScanning(true)} />
+      <Button icon="nfc-variant" label={t('transport.scanNfc')} onPress={() => setNfcScanning(true)} />
       <Button kind="outline" icon="format-list-checks" label={t('transport.pickLocal')} onPress={() => setPicking(true)} />
       {tickets.length > 0 && (
         <Card>
@@ -242,6 +261,13 @@ export default function NewSpbScreen() {
         footer={lastScan ? `${lastScan} · ${t('transport.scanDone', { count: tickets.length })}` : t('transport.scanDone', { count: tickets.length })}
         onCode={onCode}
         onClose={() => setScanning(false)}
+      />
+      <NfcTicketScanner
+        visible={nfcScanning}
+        footer={lastScan ? `${lastScan} · ${t('transport.scanDone', { count: tickets.length })}` : t('transport.scanDone', { count: tickets.length })}
+        onCode={onCode}
+        onInvalid={() => setLastScan(t('transport.scanInvalidTag'))}
+        onClose={() => setNfcScanning(false)}
       />
       <Sheet visible={picking} title={t('transport.pickLocal')} onClose={() => setPicking(false)}>
         {localOpen.length === 0 ? (
@@ -323,6 +349,5 @@ export default function NewSpbScreen() {
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  row2: { flexDirection: 'row', gap: spacing.sm },
   total: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.primarySoft },
 });

@@ -169,6 +169,76 @@
       "when": 1795763433104,
       "tag": "0023_present_worker",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796006353693,
+      "tag": "0024_document_transported",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796007380026,
+      "tag": "0025_daily_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796020923037,
+      "tag": "0026_material_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1796020925827,
+      "tag": "0027_append_only_guards_v8",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1796020929457,
+      "tag": "0028_reset_master_cursor_material",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796030609903,
+      "tag": "0029_open_finding_location",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796097569595,
+      "tag": "0030_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796097572028,
+      "tag": "0031_append_only_guards_v9",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796185724427,
+      "tag": "0032_track_end_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796185726043,
+      "tag": "0033_append_only_guards_v10",
+      "breakpoints": true
     }
   ]
 }

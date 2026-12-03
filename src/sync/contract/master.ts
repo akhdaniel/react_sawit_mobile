@@ -20,6 +20,8 @@ export const afdelingSchema = z.object({
   name: z.string().min(1),
   estate_id: id,
   polygon_geojson: geojson,
+  /** Punya gudang afdeling: hanya afdeling ini yang bisa mengajukan permintaan material. */
+  has_warehouse: z.boolean().nullish(),
 });
 
 export const blockSchema = z.object({
@@ -97,6 +99,10 @@ export const productSchema = z.object({
   dosage_kg_per_tree: z.number().nonnegative().nullish(),
   /** Dosis standar material perawatan per Ha; kosong = tanpa batas dosis. */
   dosage_per_ha: z.number().nonnegative().nullish(),
+  /** Stok tersedia gudang estate asal material (Gudang Pupuk / Bahan Kimia); null = stok tidak dilacak. */
+  stock_estate: z.number().nullish(),
+  /** Stok tersedia per gudang afdeling (hanya afdeling yang punya gudang). */
+  stock_afdeling: z.array(z.object({ afdeling_id: id, qty: z.number() })).nullish(),
 });
 
 export const dosageRuleSchema = z.object({
@@ -156,6 +162,7 @@ export const MAINTENANCE_WORK_TYPES = [
   'kastrasi',
   'pengendalian_hama',
   'pengendalian_tikus',
+  'pengendalian_penyakit',
   'perawatan_parit',
   'lainnya',
 ] as const;
@@ -169,6 +176,7 @@ export const WORK_TYPE_UNITS: Readonly<Record<MaintenanceWorkType, 'ha' | 'tree'
   kastrasi: 'tree',
   pengendalian_hama: 'ha',
   pengendalian_tikus: 'ha',
+  pengendalian_penyakit: 'tree',
   perawatan_parit: 'hk',
   lainnya: 'hk',
 };
@@ -185,6 +193,7 @@ export const WORK_TYPE_MATERIALS: Readonly<Record<MaintenanceWorkType, 'required
   kastrasi: 'none',
   pengendalian_hama: 'required',
   pengendalian_tikus: 'required',
+  pengendalian_penyakit: 'optional',
   perawatan_parit: 'none',
   lainnya: 'optional',
 };
@@ -208,7 +217,16 @@ export const harvestRateSchema = z.object({
   maintenance_lines: z.array(maintenanceRateLineSchema).nullish(),
 });
 
-export const pksSchema = z.object({ id, code: z.string().min(1), name: z.string().min(1), estate_id: id.nullish() });
+export const pksSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  estate_id: id.nullish(),
+  /** Lokasi & radius area PKS: truk yang masuk area dianggap tiba (rekam jejak SPB berhenti). */
+  lat: z.number().min(-90).max(90).nullish(),
+  lng: z.number().min(-180).max(180).nullish(),
+  radius_m: z.int().nonnegative().nullish(),
+});
 
 /** @deprecated Denda kini dari baris tarif panen (harvest_rate); dikirim ERP hanya untuk HP versi lama. */
 export const penaltyRuleSchema = z.object({
@@ -302,6 +320,9 @@ export const openFindingSchema = z.object({
   due_date: z.iso.date().nullish(),
   pic_employee_id: id.nullish(),
   state: z.enum(['open', 'in_progress']),
+  /** Lokasi temuan untuk peta HP; kosong = tanpa koordinat. */
+  lat: z.number().nullish(),
+  lng: z.number().nullish(),
 });
 
 export const masterSchemas = {

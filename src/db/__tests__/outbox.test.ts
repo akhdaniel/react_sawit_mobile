@@ -13,6 +13,7 @@ import {
 import { attendance, harvestTicket, photo, spb, spbLine } from '@/db/schema';
 import { getDocument, postErrorOf } from '@/db/repositories/documents';
 import { createTestDb } from '@/test/db';
+import { ticketViews, transportedTicketUuids } from '@/db/repositories/harvest';
 import { createFollowup, createInspection } from '@/db/repositories/inspection';
 import { attendanceRow, harvestTicketRow, inspectionItemIds, photoRow, seedInspectionMaster, seedMaster, txCommon, uuid } from '@/test/fixtures';
 
@@ -199,6 +200,19 @@ describe('outbox', () => {
     ]);
     expect(s).toEqual({ posted: 1, rejected: 1 });
     expect(listAwaitingPost(db, 10)).toHaveLength(0);
+  });
+
+  it('terangkut menurut server (SPB dari HP lain) tersimpan dan dipakai daftar tiket', () => {
+    const { db } = createTestDb();
+    seedMaster(db);
+    const a = harvestTicketRow({ status: 'accepted' });
+    db.insert(harvestTicket).values(a).run();
+    applyStatusResults(db, listAwaitingPost(db, 10), [
+      { mobile_uuid: a.mobileUuid, status: 'posted', document: { name: a.ticketNo, state: 'draft', transported: true } },
+    ]);
+    expect(getDocument(db, a.mobileUuid)?.transported).toBe(true);
+    expect(transportedTicketUuids(db).has(a.mobileUuid)).toBe(true);
+    expect(ticketViews(db, a.workDate).find((v) => v.mobileUuid === a.mobileUuid)?.transported).toBe(true);
   });
 
   it('gagal posting tampil selama diterima dan hilang saat terposting', () => {

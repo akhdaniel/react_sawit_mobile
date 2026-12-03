@@ -3,7 +3,7 @@
     "name": "Xerpium Sawit",
     "slug": "xerpium-sawit-mobile",
     "scheme": "xerpiumsawit",
-    "version": "0.9.9",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -36,7 +36,7 @@
         "android.permission.RECORD_AUDIO"
       ],
       "allowBackup": false,
-      "versionCode": 18
+      "versionCode": 19
     },
     "plugins": [
       "expo-router",
@@ -51,7 +51,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Lokasi dipakai untuk mencatat posisi transaksi di blok."
+          "locationWhenInUsePermission": "Lokasi dipakai untuk mencatat posisi transaksi di blok.",
+          "locationAlwaysAndWhenInUsePermission": "Lokasi latar belakang dipakai untuk merekam jejak angkut SPB dan jejak kerja mandor yang sudah Anda setujui.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-background-task",
@@ -78,7 +81,7 @@
       [
         "react-native-nfc-manager",
         {
-          "nfcPermission": "NFC dipakai untuk membaca kartu pekerja.",
+          "nfcPermission": "NFC dipakai untuk membaca kartu pekerja serta membaca dan menulis tag tiket panen.",
           "selectIdentifiers": [],
           "systemCodes": [],
           "includeNdefEntitlement": false

@@ -25,6 +25,16 @@ import m0020 from './0020_inspection.sql';
 import m0021 from './0021_append_only_guards_v7.sql';
 import m0022 from './0022_reset_master_cursor_inspection.sql';
 import m0023 from './0023_present_worker.sql';
+import m0024 from './0024_document_transported.sql';
+import m0025 from './0025_daily_summary.sql';
+import m0026 from './0026_material_request.sql';
+import m0027 from './0027_append_only_guards_v8.sql';
+import m0028 from './0028_reset_master_cursor_material.sql';
+import m0029 from './0029_open_finding_location.sql';
+import m0030 from './0030_tracking.sql';
+import m0031 from './0031_append_only_guards_v9.sql';
+import m0032 from './0032_track_end_reason.sql';
+import m0033 from './0033_append_only_guards_v10.sql';
 
   export default {
     journal,
@@ -52,7 +62,17 @@ m0019,
 m0020,
 m0021,
 m0022,
-m0023
+m0023,
+m0024,
+m0025,
+m0026,
+m0027,
+m0028,
+m0029,
+m0030,
+m0031,
+m0032,
+m0033
     }
   }
   

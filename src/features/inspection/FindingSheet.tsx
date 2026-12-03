@@ -1,6 +1,7 @@
 /**
  * Lembar "Temuan baru" di form inspeksi: kategori, tingkat, uraian singkat, baris & nomor pokok (opsional),
- * QR pokok, foto (wajib untuk mayor/kritis). Lokasi diambil otomatis saat inspeksi disimpan.
+ * QR pokok (dipindai dari label pokok atau diketik), foto (wajib untuk mayor/kritis). Lokasi diambil otomatis saat
+ * inspeksi disimpan.
  */
 import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
@@ -15,9 +16,12 @@ import { TextField } from '@/components/TextField';
 import { Txt } from '@/components/Txt';
 import type { FindingInput } from '@/db/repositories/inspection';
 import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCapture';
+import { QrScanner } from '@/features/transport/QrScanner';
 import { t } from '@/i18n/id';
 import { FINDING_CATEGORIES, FINDING_SEVERITIES, type FindingSeverity } from '@/sync/contract';
 import { colors, radius, spacing } from '@/theme';
+
+import { parseTreeQr } from './tree-qr';
 
 export interface FindingDraft {
   finding: FindingInput;
@@ -55,9 +59,26 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
   const [qr, setQr] = useState('');
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [camera, setCamera] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | undefined>(undefined);
   const [preview, setPreview] = useState<number | null>(null);
 
   const needsPhoto = severity !== 'minor' && photos.length === 0;
+  const qrUnknown = !!qr.trim() && !parseTreeQr(qr);
+
+  const onTreeCode = (raw: string) => {
+    const tree = parseTreeQr(raw);
+    if (!tree) {
+      setScanNote(t('finding.qrInvalid'));
+      return;
+    }
+    setQr(tree.code);
+    // Baris & pokok dari label bila belum diisi manual.
+    if (!rowNo) setRowNo(tree.rowNo);
+    if (!treeNo) setTreeNo(tree.treeNo);
+    setScanNote(undefined);
+    setScanning(false);
+  };
   const canSave = !!description.trim() && !needsPhoto;
 
   const save = () => {
@@ -71,7 +92,7 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
         description: description.trim(),
         rowNo: rowNo || null,
         treeNo: treeNo || null,
-        palmTreeQr: qr.trim() || null,
+        palmTreeQr: qr.trim().toUpperCase() || null,
         lat: null,
         lng: null,
         photoIds: photos.map((p) => p.id),
@@ -82,7 +103,7 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
 
   return (
     <>
-      <Sheet visible={!camera && preview == null} title={t('finding.sheetTitle')} onClose={onClose}>
+      <Sheet visible={!camera && !scanning && preview == null} title={t('finding.sheetTitle')} onClose={onClose}>
         {preset.itemName && (
           <Txt variant="small" style={{ color: colors.textMuted }}>
             {t('finding.fromItem', { item: preset.itemName })}
@@ -105,6 +126,12 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
         <NumberStepper label={t('finding.rowNo')} value={rowNo} onChange={(n) => setRowNo(Math.max(0, Math.round(n)))} />
         <NumberStepper label={t('finding.treeNo')} value={treeNo} onChange={(n) => setTreeNo(Math.max(0, Math.round(n)))} />
         <TextField label={t('finding.qr')} value={qr} onChangeText={setQr} autoCapitalize="characters" />
+        {qrUnknown && (
+          <Txt variant="small" style={styles.qrUnknown}>
+            {t('finding.qrUnknown')}
+          </Txt>
+        )}
+        <Button kind="outline" icon="qrcode-scan" label={t('finding.scanQr')} onPress={() => setScanning(true)} />
 
         <Txt style={styles.label}>{t('finding.photo')}</Txt>
         {photos.length > 0 && (
@@ -125,6 +152,16 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
         <Button icon="alert-plus" label={t('finding.add')} disabled={!canSave} onPress={save} />
       </Sheet>
       <PhotoViewer uris={photos.map((p) => p.localUri)} index={preview} onClose={() => setPreview(null)} />
+      <QrScanner
+        visible={scanning}
+        title={t('finding.scanQr')}
+        footer={scanNote ?? t('finding.scanHint')}
+        onCode={onTreeCode}
+        onClose={() => {
+          setScanNote(undefined);
+          setScanning(false);
+        }}
+      />
       <CameraCapture
         visible={camera}
         title={t('finding.photo')}
@@ -139,6 +176,7 @@ function FindingForm({ preset, onSave, onClose }: { preset: FindingPreset; onSav
 }
 
 const styles = StyleSheet.create({
+  qrUnknown: { backgroundColor: colors.warningSoft, color: colors.text, padding: spacing.sm, borderRadius: radius.sm },
   label: { fontWeight: '700' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   img: { width: 120, height: 90, borderRadius: radius.md },

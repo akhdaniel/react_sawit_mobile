@@ -367,6 +367,35 @@ Kartu tidak dikenal atau pekerja nonaktif ditolak dengan pesan yang jelas.
 
 **Mock server:** setiap pekerja dummy punya `nfc_uid` 7 byte, misalnya `04A10001A5B680` untuk pekerja #1.
 
+## Inspeksi & QC (tahap 10)
+
+`app/(app)/inspection/*` · `app/(app)/findings/` · `features/inspection/` · `db/repositories/inspection.ts`
+
+**Pemakaian:** menu **Inspeksi** dan **Temuan** untuk inspektur, asisten, mandor, dan kerani. Jenis inspeksi yang muncul
+mengikuti template ERP yang mengizinkan peran pengguna (`inspection_template.allowed_roles`).
+- **Inspeksi baru**, 3 langkah: jenis → blok (terdekat dari GPS) + TPH/pemanen/kemandoran opsional → checklist.
+  Satu kartu per item (≤ 3 ketukan). Item buruk merah dengan **+ Temuan** yang terisi kategori & tingkat bawaan item.
+  Taksasi menampilkan AKP dan estimasi besok; sensus membandingkan dengan master blok. Skor dan LULUS/TIDAK LULUS
+  memakai rumus ERP (`features/inspection/calc.ts`, diuji dengan fixture yang sama dengan test Odoo).
+- **Temuan**: temuan terbuka ERP (`open_finding`) ditambah temuan HP yang belum diterima server. Tindak lanjut
+  (tindakan, selesai/berjalan, foto) hanya untuk mandor panen/rawat, asisten, dan inspektur.
+
+**Transaksi:** `inspection` (temuan di tabel anak `inspection_finding`, append-only seperti `spb_line`) dan
+`inspection_followup`, dikirim setelah material dan sebelum laporan harian. Server menghitung ulang skor; temuan kritis
+menunggu persetujuan asisten, selebihnya langsung diposting saat sinkron.
+
+**Master:** `inspection_template`, `inspection_item`, `open_finding`, plus rincian pokok blok dan mandor pengganti
+(migrasi `0020`–`0022`; `0022` menarik snapshot master penuh sekali).
+
+**Pekerja bantuan:** sinkron menarik kehadiran hari ini dari server (`GET /attendance/present`, cache `present_worker`,
+migrasi `0023`), sehingga pekerja yang diabsen di kemandoran/HP lain bisa dipilih di tiket pemupukan dan perawatan dan
+tidak diabsen ulang. Server lama tanpa endpoint ini (404) dilewati.
+
+**Uji ujung-ke-ujung:** test Odoo `xerpium_sawit_mobile_inspection/tests/test_e2e_api.py` menjalankan skenario lewat
+REST sungguhan: inspeksi kritis + foto → persetujuan asisten → inspeksi terposting & NC → tindak lanjut HP → verifikasi
+ERP → NC ditutup; lalu taksasi → tiket panen tanggal target → akurasi taksasi. Responsnya bisa direkam untuk
+pemeriksa kontrak (lihat Mock server).
+
 ## Arsitektur
 
 ```
@@ -454,6 +483,20 @@ Tambahan kecil terhadap kontrak awal (perlu dikonfirmasi ke tim backend):
 
 ## Mock server
 
+**Pemeriksa kontrak** (`mock-server/src/contract-check.ts`) memvalidasi respons server Odoo dengan skema zod aplikasi:
+
+```bash
+# Respons rekaman test Odoo end-to-end
+docker exec -e XSM_CONTRACT_DUMP=/tmp/xsm-contract xedu_odoo odoo -c /etc/odoo/odoo.conf -d sawit_test \
+  -u xerpium_sawit_mobile_inspection --test-enable --test-tags /xerpium_sawit_mobile_inspection:TestInspectionEndToEnd \
+  --stop-after-init --http-port 8099 --max-cron-threads 0
+docker cp xedu_odoo:/tmp/xsm-contract ./xsm-contract
+npm --prefix mock-server run contract-check -- --dir ../xsm-contract
+
+# Server sungguhan dengan akun HP (kredensial hanya lewat environment, tidak dicetak)
+XSM_LOGIN=… XSM_PASSWORD=… npm --prefix mock-server run contract-check -- --base https://erp.example.com/xsm/v1
+```
+
 `mock-server/` mengimplementasikan seluruh kontrak `/xsm/v1` dengan data dummy deterministik:
 1 estate, 3 afdeling, 40 blok, 120 TPH, 200 pekerja, 12 gang, 6 kegiatan, 6 material, aturan dosis,
 8 kendaraan, 4 aturan denda, dan rencana kerja 7 hari mulai hari ini.
@@ -468,6 +511,8 @@ Akun uji (password: `TEST_PASSWORD` di `mock-server/src/seed.ts`):
 | `kerani.transport` | kerani_transport | AFD01–03 |
 | `asisten` | asisten | AFD01 |
 | `asisten2` | asisten | AFD02–03 |
+| `kerani.rawat` | kerani_rawat | AFD01 |
+| `inspektur` | inspektur | AFD01–03 |
 
 Aturan bisnis yang divalidasi server (mencerminkan aturan di HP):
 - Pekerja tanpa check-in tidak bisa ditugaskan atau dicatat panennya.

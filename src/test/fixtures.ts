@@ -202,3 +202,22 @@ export function seedInspectionMaster(db: import('@/db/types').AppDatabase) {
   });
   applyMasterChanges(db, page.changes, page.cursor);
 }
+
+/** Respons GET /summary (bentuk server dengan modul inspeksi terpasang). */
+export function summaryResponse(afdelingId = 1, date = '2026-10-18', overrides: Record<string, unknown> = {}) {
+  return {
+    date,
+    afdeling_id: afdelingId,
+    production: { tickets: 12, harvesters: 9, bunches: 640, est_kg: 11840, net_kg: 0 },
+    plan: { target_bunch: 700, target_ha: 30, taksasi_kg: 12950 },
+    restan: { bunches: 18, bunches_7d: 42 },
+    attendance: { present: 21, late: 2, absent: 1 },
+    upkeep: { fertilization_tickets: 2, fertilizer_kg: 450, maintenance_tickets: 3, maintenance_hk: 6 },
+    pending: { approvals: 3, unverified_tickets: 4 },
+    quality: { inspections: 2, avg_score_pct: 88.5, failed: 0 },
+    findings: { open: 5, critical: 1, overdue: 2 },
+    tracks: { trips: 3, km: 21.4, long_stop: 1, signal_gap: 0, no_track: 0 },
+    server_time: '2026-10-18T09:00:00.000Z',
+    ...overrides,
+  };
+}
