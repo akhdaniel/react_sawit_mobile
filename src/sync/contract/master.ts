@@ -162,6 +162,7 @@ export const MAINTENANCE_WORK_TYPES = [
   'kastrasi',
   'pengendalian_hama',
   'pengendalian_tikus',
+  'pengendalian_penyakit',
   'perawatan_parit',
   'lainnya',
 ] as const;
@@ -175,6 +176,7 @@ export const WORK_TYPE_UNITS: Readonly<Record<MaintenanceWorkType, 'ha' | 'tree'
   kastrasi: 'tree',
   pengendalian_hama: 'ha',
   pengendalian_tikus: 'ha',
+  pengendalian_penyakit: 'tree',
   perawatan_parit: 'hk',
   lainnya: 'hk',
 };
@@ -191,6 +193,7 @@ export const WORK_TYPE_MATERIALS: Readonly<Record<MaintenanceWorkType, 'required
   kastrasi: 'none',
   pengendalian_hama: 'required',
   pengendalian_tikus: 'required',
+  pengendalian_penyakit: 'optional',
   perawatan_parit: 'none',
   lainnya: 'optional',
 };

@@ -425,6 +425,7 @@ export const id = {
       kastrasi: 'Kastrasi',
       pengendalian_hama: 'Pengendalian hama',
       pengendalian_tikus: 'Pengendalian tikus',
+      pengendalian_penyakit: 'Pengendalian penyakit',
       perawatan_parit: 'Perawatan parit',
       lainnya: 'Lainnya',
     },
