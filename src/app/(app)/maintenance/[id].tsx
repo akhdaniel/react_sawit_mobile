@@ -13,7 +13,6 @@ import { DocumentStatus } from '@/features/entry/DocumentStatus';
 import { SavedEntryNotice } from '@/features/entry/SavedEntryNotice';
 import { ContinueButton, ContinuePill, useDocumentVerified } from '@/features/entry/StageContinue';
 import { formatRupiah } from '@/features/harvest/calc';
-import type { MaintenanceWorkType } from '@/sync/contract';
 import { useRefresh } from '@/features/sync/useRefresh';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
@@ -23,11 +22,11 @@ export default function MaintenanceTicketScreen() {
   const refresh = useRefresh();
   const { db } = useServices();
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
-  const tk = useTableQuery(['maintenance_ticket'], () => maintenanceView(db, id));
+  const tk = useTableQuery(['maintenance_ticket', 'maintenance_work_type'], () => maintenanceView(db, id));
   const corrected = useTableQuery(['maintenance_ticket'], () => !canCorrectMaintenance(db, id));
   const original = useTableQuery(['maintenance_ticket'], () => (tk?.correctionOf ? maintenanceView(db, tk.correctionOf) : null));
-  const estimate = useTableQuery(['maintenance_ticket', 'harvest_rate', 'product', 'block', 'sub_blok', 'employee'], () =>
-    tk ? maintenanceEstimate(db, { ...tk, workType: tk.workType as MaintenanceWorkType }) : null,
+  const estimate = useTableQuery(['maintenance_ticket', 'harvest_rate', 'product', 'block', 'sub_blok', 'employee', 'maintenance_work_type'], () =>
+    tk ? maintenanceEstimate(db, tk) : null,
   );
   // Material sudah keluar dari gudang: koreksi dari HP ditolak server (ticket_already_verified).
   const verified = useDocumentVerified(id);
@@ -54,7 +53,7 @@ export default function MaintenanceTicketScreen() {
       )}
       <Card>
         <ListRow icon="map-marker" label={`${t('fertilization.block')} ${tk.blockCode}${tk.subBlokCode ? ` / ${tk.subBlokCode}` : ''}`} />
-        <ListRow icon="sprout" tone="accent" label={t(`maintenance.workTypes.${tk.workType as MaintenanceWorkType}`)} description={t(`maintenance.unitHint.${estimate.unit}`)} />
+        <ListRow icon="sprout" tone="accent" label={tk.workTypeName} description={estimate.unit ? t(`maintenance.unitHint.${estimate.unit}`) : undefined} />
         <ListRow icon="texture-box" label={t('maintenance.areaHa')} value={String(tk.areaHa)} />
         <ListRow icon="pine-tree" label={t('maintenance.trees')} value={String(tk.treeCount)} />
         <ListRow icon="calendar-clock" label={t('maintenance.hk')} value={String(tk.hk)} />

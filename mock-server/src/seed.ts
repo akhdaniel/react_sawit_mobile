@@ -307,6 +307,21 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
     { id: 3, code: 'GNB', name: 'Ganoderma (Busuk Pangkal Batang)', kind: 'disease', census_group: 'ganoderma', sequence: 10 },
   ];
 
+  // Cermin data awal master Jenis Perawatan ERP.
+  const maintenance_work_type: SeedMaster['maintenance_work_type'] = [
+    { id: 1, code: 'semprot_gulma', name: 'Semprot Gulma', work_unit: 'ha', material_usage: 'required', allows_trees: false, sequence: 10 },
+    { id: 2, code: 'babat_gawangan', name: 'Babat Gawangan', work_unit: 'ha', material_usage: 'none', allows_trees: false, sequence: 20 },
+    { id: 3, code: 'garuk_piringan', name: 'Garuk Piringan', work_unit: 'tree', material_usage: 'none', allows_trees: false, sequence: 30 },
+    { id: 4, code: 'dongkel_anak_kayu', name: 'Dongkel Anak Kayu', work_unit: 'ha', material_usage: 'none', allows_trees: false, sequence: 40 },
+    { id: 5, code: 'pruning', name: 'Pruning', work_unit: 'tree', material_usage: 'none', allows_trees: false, sequence: 50 },
+    { id: 6, code: 'kastrasi', name: 'Kastrasi', work_unit: 'tree', material_usage: 'none', allows_trees: false, sequence: 60 },
+    { id: 7, code: 'pengendalian_hama', name: 'Pengendalian Hama', work_unit: 'ha', material_usage: 'required', allows_trees: true, sequence: 70 },
+    { id: 8, code: 'pengendalian_tikus', name: 'Pengendalian Tikus', work_unit: 'ha', material_usage: 'required', allows_trees: true, sequence: 80 },
+    { id: 9, code: 'pengendalian_penyakit', name: 'Pengendalian Penyakit', work_unit: 'tree', material_usage: 'optional', allows_trees: true, sequence: 90 },
+    { id: 10, code: 'perawatan_parit', name: 'Perawatan Parit', work_unit: 'hk', material_usage: 'none', allows_trees: false, sequence: 100 },
+    { id: 11, code: 'lainnya', name: 'Lainnya', work_unit: 'hk', material_usage: 'optional', allows_trees: false, sequence: 999 },
+  ];
+
   // employee_id: karyawan seed yang ditautkan (mandor panen/rawat = mandor kemandoran pertama/rawat AFD01).
   const user = (id: number, login: string, name: string, roles: Role[], afdeling_ids: number[], employee_id: number): SeedUser => ({
     id,
@@ -349,6 +364,7 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
       inspection_item,
       open_finding,
       pest_disease,
+      maintenance_work_type,
     },
     users,
   };

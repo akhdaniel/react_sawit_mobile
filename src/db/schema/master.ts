@@ -272,6 +272,17 @@ export const pestDisease = sqliteTable('pest_disease', {
   sequence: integer('sequence').notNull(),
 });
 
+/** Master Jenis Perawatan (satuan upah, pemakaian material, boleh merinci pokok); tiket merujuk `code`. */
+export const maintenanceWorkType = sqliteTable('maintenance_work_type', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  workUnit: text('work_unit', { enum: ['ha', 'tree', 'hk'] }).notNull(),
+  materialUsage: text('material_usage', { enum: ['required', 'optional', 'none'] }).notNull(),
+  allowsTrees: integer('allows_trees', { mode: 'boolean' }).notNull(),
+  sequence: integer('sequence').notNull(),
+});
+
 export const workPlan = sqliteTable(
   'work_plan',
   {
@@ -317,6 +328,7 @@ export const masterTables = {
   inspection_item: inspectionItem,
   open_finding: openFinding,
   pest_disease: pestDisease,
+  maintenance_work_type: maintenanceWorkType,
 } as const;
 
 export type MasterEntity = keyof typeof masterTables;

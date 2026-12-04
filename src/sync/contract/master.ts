@@ -152,57 +152,31 @@ export const fertilizationRateLineSchema = z.object({
   amount: z.number().nonnegative(),
 });
 
-/** Jenis perawatan ERP dan satuan hasil kerjanya (dasar upah). */
-export const MAINTENANCE_WORK_TYPES = [
-  'semprot_gulma',
-  'babat_gawangan',
-  'garuk_piringan',
-  'dongkel_anak_kayu',
-  'pruning',
-  'kastrasi',
-  'pengendalian_hama',
-  'pengendalian_tikus',
-  'pengendalian_penyakit',
-  'perawatan_parit',
-  'lainnya',
-] as const;
-export type MaintenanceWorkType = (typeof MAINTENANCE_WORK_TYPES)[number];
-/** Jenis perawatan yang boleh merinci pokok yang diperlakukan (cermin ERP). */
-export const TREE_WORK_TYPES: readonly MaintenanceWorkType[] = ['pengendalian_hama', 'pengendalian_tikus', 'pengendalian_penyakit'];
-export const WORK_TYPE_UNITS: Readonly<Record<MaintenanceWorkType, 'ha' | 'tree' | 'hk'>> = {
-  semprot_gulma: 'ha',
-  babat_gawangan: 'ha',
-  garuk_piringan: 'tree',
-  dongkel_anak_kayu: 'ha',
-  pruning: 'tree',
-  kastrasi: 'tree',
-  pengendalian_hama: 'ha',
-  pengendalian_tikus: 'ha',
-  pengendalian_penyakit: 'tree',
-  perawatan_parit: 'hk',
-  lainnya: 'hk',
-};
+/** Satuan hasil kerja perawatan (dasar upah) dan pemakaian material, cermin master Jenis Perawatan ERP. */
+export const WORK_UNITS = ['ha', 'tree', 'hk'] as const;
+export type WorkUnit = (typeof WORK_UNITS)[number];
+export const MATERIAL_USAGES = ['required', 'optional', 'none'] as const;
+export type MaterialUsage = (typeof MATERIAL_USAGES)[number];
+
 /**
- * Pemakaian material per jenis perawatan, cermin ERP: wajib untuk pekerjaan kimia/umpan (material keluar
- * gudang saat verifikasi), tanpa material untuk pekerjaan manual, opsional untuk Lainnya.
+ * Master Jenis Perawatan ERP. Tiket dan tarif merujuk jenis lewat `code`; satuan menentukan dasar upah, pemakaian
+ * material: wajib (bahan kimia/umpan keluar gudang), opsional, atau tanpa material (pekerjaan manual).
+ * `allows_trees`: tiket boleh merinci pokok yang diperlakukan (pengendalian hama/penyakit).
  */
-export const WORK_TYPE_MATERIALS: Readonly<Record<MaintenanceWorkType, 'required' | 'optional' | 'none'>> = {
-  semprot_gulma: 'required',
-  babat_gawangan: 'none',
-  garuk_piringan: 'none',
-  dongkel_anak_kayu: 'none',
-  pruning: 'none',
-  kastrasi: 'none',
-  pengendalian_hama: 'required',
-  pengendalian_tikus: 'required',
-  pengendalian_penyakit: 'optional',
-  perawatan_parit: 'none',
-  lainnya: 'optional',
-};
+export const maintenanceWorkTypeSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  work_unit: z.enum(WORK_UNITS),
+  material_usage: z.enum(MATERIAL_USAGES),
+  allows_trees: z.boolean(),
+  sequence: z.int(),
+});
 
 /** Baris tarif perawatan ERP: per jenis perawatan, kelas medan kosong = semua. */
 export const maintenanceRateLineSchema = z.object({
-  work_type: z.enum(MAINTENANCE_WORK_TYPES),
+  /** Kode master Jenis Perawatan. */
+  work_type: z.string().min(1),
   terrain_class_id: id.nullish(),
   amount: z.number().nonnegative(),
 });
@@ -367,6 +341,7 @@ export const masterSchemas = {
   inspection_item: inspectionItemSchema,
   open_finding: openFindingSchema,
   pest_disease: pestDiseaseSchema,
+  maintenance_work_type: maintenanceWorkTypeSchema,
 } as const;
 
 export type MasterEntityName = keyof typeof masterSchemas;

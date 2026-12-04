@@ -7,7 +7,6 @@ import { z } from 'zod';
 
 import {
   FERTILIZATION_METHODS,
-  MAINTENANCE_WORK_TYPES,
   MASTER_ENTITY_NAMES,
   masterSchemas,
   workPlanSchema,
@@ -231,7 +230,8 @@ export const maintenanceVerificationItemSchema = z.object({
   worker_id: id,
   worker_name: z.string(),
   gang_name: z.string().nullable(),
-  work_type: z.enum(MAINTENANCE_WORK_TYPES),
+  /** Kode master Jenis Perawatan. */
+  work_type: z.string().min(1),
   area_ha: z.number().nonnegative(),
   tree_count: z.int().nonnegative(),
   hk: z.number().nonnegative(),

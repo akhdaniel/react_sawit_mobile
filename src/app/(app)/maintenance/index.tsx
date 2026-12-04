@@ -8,7 +8,6 @@ import { Screen } from '@/components/Screen';
 import { Txt } from '@/components/Txt';
 import { useTableQuery } from '@/db/provider';
 import { maintenanceViews } from '@/db/repositories/maintenance';
-import type { MaintenanceWorkType } from '@/sync/contract';
 import { useRefresh } from '@/features/sync/useRefresh';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
@@ -18,7 +17,7 @@ export default function MaintenanceListScreen() {
   const refresh = useRefresh();
   const { db, clock } = useServices();
   const workDate = clock.workDate();
-  const rows = useTableQuery(['maintenance_ticket', 'tx_document'], () => maintenanceViews(db, workDate));
+  const rows = useTableQuery(['maintenance_ticket', 'tx_document', 'maintenance_work_type'], () => maintenanceViews(db, workDate));
 
   return (
     <Screen refresh={refresh} title={t('maintenance.title')} back>
@@ -43,7 +42,7 @@ export default function MaintenanceListScreen() {
               <View style={{ flex: 1, gap: 2 }}>
                 <Txt style={{ fontWeight: '700' }}>{r.workerName}</Txt>
                 <Txt variant="small" style={{ color: colors.textMuted }}>
-                  {t(`maintenance.workTypes.${r.workType as MaintenanceWorkType}`)} · {t('fertilization.block')} {r.blockCode}
+                  {r.workTypeName} · {t('fertilization.block')} {r.blockCode}
                   {r.subBlokCode ? ` / ${r.subBlokCode}` : ''}
                 </Txt>
                 <Txt variant="small" style={{ color: colors.textMuted }}>

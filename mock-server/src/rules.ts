@@ -4,7 +4,7 @@
  */
 import { computeScore, lineError, SCORE_TOLERANCE, taksasiValid, type CalcItem } from '../../src/features/inspection/calc';
 import { isInsideGeojson } from '../../src/lib/geo';
-import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, TREE_WORK_TYPES, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
+import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, type MasterRecord, type TxItem } from '../../src/sync/contract';
 import type { Store } from './store';
 
 type Block = { id: number; afdeling_id: number; bjr_kg: number; ha: number };
@@ -226,18 +226,21 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       if (g.gang_type !== 'rawat') return { ok: false, reason: 'gang_not_rawat', flags };
       if (!exists(store, 'employee', p.worker_employee_id)) return { ok: false, reason: 'unknown_employee', flags };
       if (!checkedIn(store, p.worker_employee_id, p.work_date)) return { ok: false, reason: 'no_check_in', flags };
-      const qty = { ha: p.area_ha, tree: p.tree_count, hk: p.hk }[WORK_TYPE_UNITS[p.work_type]];
+      // Cermin ERP: jenis perawatan dari master (jenis arsip tidak ada di master).
+      const wt = store.listMaster<MasterRecord<'maintenance_work_type'>>('maintenance_work_type').find((w) => w.code === p.work_type);
+      if (!wt) return { ok: false, reason: 'unknown_work_type', flags };
+      const qty = { ha: p.area_ha, tree: p.tree_count, hk: p.hk }[wt.work_unit];
       if (!(qty > 0)) return { ok: false, reason: 'invalid_work_qty', flags };
       if (block.ha && Math.round(p.area_ha * 100) > Math.round(block.ha * 100)) return { ok: false, reason: 'area_exceeds_block', flags };
       if (block.tree_count && p.tree_count > block.tree_count) return { ok: false, reason: 'tree_count_exceeds_block', flags };
-      const usage = WORK_TYPE_MATERIALS[p.work_type];
+      const usage = wt.material_usage;
       if (usage === 'required' && p.materials.length === 0) return { ok: false, reason: 'material_required', flags };
       if (usage === 'none' && p.materials.length > 0) return { ok: false, reason: 'material_not_allowed', flags };
       const ids = p.materials.map((m) => m.product_id);
       if (new Set(ids).size !== ids.length) return { ok: false, reason: 'duplicate_material', flags };
-      // Cermin ERP: pokok hanya untuk jenis pengendalian; QR/temuan tidak dicocokkan di mock (ERP memberi penanda info).
+      // Cermin ERP: pokok hanya untuk jenis yang boleh merinci pokok; QR/temuan tidak dicocokkan di mock (ERP memberi penanda info).
       const trees = p.trees ?? [];
-      if (trees.length && !TREE_WORK_TYPES.includes(p.work_type)) return { ok: false, reason: 'trees_not_allowed', flags };
+      if (trees.length && !wt.allows_trees) return { ok: false, reason: 'trees_not_allowed', flags };
       const treeKeys = trees.map((x) => (x.palm_tree_qr ?? '').trim().toUpperCase() || (x.finding_ref ?? '').trim());
       if (treeKeys.some((k) => !k)) return { ok: false, reason: 'invalid_tree', flags };
       if (new Set(treeKeys).size !== treeKeys.length) return { ok: false, reason: 'duplicate_tree', flags };

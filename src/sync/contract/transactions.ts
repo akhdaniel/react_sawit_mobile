@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 
-import { FERTILIZATION_METHODS, FINDING_SEVERITIES, INSPECTION_TYPES, isoDate, MAINTENANCE_WORK_TYPES } from './master';
+import { FERTILIZATION_METHODS, FINDING_SEVERITIES, INSPECTION_TYPES, isoDate } from './master';
 
 const id = z.int().positive();
 const uuid = z.uuid();
@@ -141,7 +141,8 @@ export const maintenanceTicketPayloadSchema = z.object({
   sub_blok_id: id.nullable(),
   gang_id: id,
   worker_employee_id: id,
-  work_type: z.enum(MAINTENANCE_WORK_TYPES),
+  /** Kode master Jenis Perawatan. */
+  work_type: z.string().min(1),
   area_ha: z.number().nonnegative(),
   tree_count: count,
   hk: z.number().nonnegative(),

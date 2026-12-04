@@ -84,11 +84,28 @@ export function seedMaster(db: import('@/db/types').AppDatabase, workDate = '202
   const { applyMasterChanges } = require('@/db/repositories/master') as typeof import('@/db/repositories/master');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { masterResponseSchema } = require('@/sync/contract') as typeof import('@/sync/contract');
+  // Master Jenis Perawatan standar ERP: [kode, nama, satuan, material, boleh merinci pokok].
+  const workTypes = (
+    [
+      ['semprot_gulma', 'Semprot Gulma', 'ha', 'required', false],
+      ['babat_gawangan', 'Babat Gawangan', 'ha', 'none', false],
+      ['garuk_piringan', 'Garuk Piringan', 'tree', 'none', false],
+      ['dongkel_anak_kayu', 'Dongkel Anak Kayu', 'ha', 'none', false],
+      ['pruning', 'Pruning', 'tree', 'none', false],
+      ['kastrasi', 'Kastrasi', 'tree', 'none', false],
+      ['pengendalian_hama', 'Pengendalian Hama', 'ha', 'required', true],
+      ['pengendalian_tikus', 'Pengendalian Tikus', 'ha', 'required', true],
+      ['pengendalian_penyakit', 'Pengendalian Penyakit', 'tree', 'optional', true],
+      ['perawatan_parit', 'Perawatan Parit', 'hk', 'none', false],
+      ['lainnya', 'Lainnya', 'hk', 'optional', false],
+    ] as const
+  ).map(([code, name, work_unit, material_usage, allows_trees], i) => ({ id: i + 1, code, name, work_unit, material_usage, allows_trees, sequence: (i + 1) * 10 }));
   const square = { type: 'Polygon', coordinates: [[[101.4, 0.5], [101.43, 0.5], [101.43, 0.55], [101.4, 0.55], [101.4, 0.5]]] };
   const page = masterResponseSchema.parse({
     cursor: 'v1',
     server_time: '2026-10-18T00:00:00.000Z',
     changes: {
+      maintenance_work_type: { upserts: workTypes },
       afdeling: { upserts: [{ id: 1, code: 'AFD01', name: 'Afdeling I', estate_id: 1, polygon_geojson: square }] },
       gang: { upserts: [{ id: 1, name: 'Panen 1', foreman_employee_id: 10, afdeling_id: 1 }, { id: 2, name: 'Panen 2', foreman_employee_id: 20, afdeling_id: 1 }] },
       employee: {

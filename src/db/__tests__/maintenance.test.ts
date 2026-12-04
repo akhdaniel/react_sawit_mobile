@@ -107,7 +107,7 @@ describe('tiket perawatan', () => {
   it('pokok yang diperlakukan: hanya jenis pengendalian, tanpa duplikat; ikut payload', () => {
     const db = setup();
     const qr = { palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null };
-    const pest = { ...base, workType: 'pengendalian_tikus' as const };
+    const pest = { ...base, workType: 'pengendalian_tikus' };
     expect(validateMaintenance(db, { ...base, trees: [qr] })).toEqual(['trees_not_allowed']);
     expect(validateMaintenance(db, { ...pest, trees: [qr, { finding_ref: 'id:900', palm_tree_qr: null }] })).toEqual([]);
     expect(validateMaintenance(db, { ...pest, trees: [qr, { ...qr, palm_tree_qr: ' tree-e1-a01-001-001' }] })).toEqual(['duplicate_tree']);
@@ -125,6 +125,33 @@ describe('tiket perawatan', () => {
     createMaintenanceTicket(db, old, base);
     const oldRow = db.select().from(maintenanceTicket).where(eq(maintenanceTicket.mobileUuid, old.mobileUuid)).get()!;
     expect(oldRow.trees).toEqual([]);
+  });
+
+  it('jenis perawatan dari master: jenis baru langsung dipakai, jenis tak dikenal ditolak', () => {
+    const db = setup();
+    applyMasterChanges(
+      db,
+      masterResponseSchema.parse({
+        cursor: 'v3',
+        server_time: '2026-10-18T00:00:00.000Z',
+        changes: {
+          maintenance_work_type: {
+            upserts: [{ id: 50, code: 'tunas_pasir', name: 'Tunas Pasir', work_unit: 'tree', material_usage: 'none', allows_trees: false, sequence: 5 }],
+          },
+        },
+      }).changes,
+      'v3',
+    );
+    const sand = { ...base, workType: 'tunas_pasir', areaHa: 0, treeCount: 30, materials: [] };
+    expect(validateMaintenance(db, sand)).toEqual([]);
+    expect(maintenanceEstimate(db, sand)).toMatchObject({ unit: 'tree', workQty: 30, rateAmount: null, wage: 0 });
+    expect(validateMaintenance(db, { ...sand, trees: [{ palm_tree_qr: 'TREE-1', finding_ref: null }] })).toEqual(['trees_not_allowed']);
+    expect(validateMaintenance(db, { ...base, workType: 'tidak_ada' })).toEqual(['unknown_work_type']);
+    expect(maintenanceEstimate(db, { ...base, workType: 'tidak_ada' })).toMatchObject({ unit: null, workQty: 0 });
+
+    const c = { ...txCommon(), status: 'queued' as const };
+    createMaintenanceTicket(db, c, sand);
+    expect(maintenanceViews(db, D).find((v) => v.mobileUuid === c.mobileUuid)?.workTypeName).toBe('Tunas Pasir');
   });
 
   it('estimasi: upah tarif kelas medan sub blok × luas, batas dosis per material', () => {

@@ -544,13 +544,14 @@ describe('tiket perawatan', () => {
         ],
       }),
       maintenance(user.id, { work_type: 'pengendalian_tikus', trees: [{ palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null }] }),
+      maintenance(user.id, { work_type: 'tidak_ada', materials: [] }),
     ];
     const r = transactionsResponseSchema.parse((await call('POST', '/transactions', { items }, access_token)).json);
     assert.deepEqual(
       r.results.map((x) => x.reason ?? x.status),
       [
         'accepted', 'accepted', 'over_dose', 'invalid_work_qty', 'accepted', 'material_required', 'material_not_allowed',
-        'trees_not_allowed', 'duplicate_tree', 'accepted',
+        'trees_not_allowed', 'duplicate_tree', 'accepted', 'unknown_work_type',
       ],
     );
   });
