@@ -250,6 +250,9 @@ export const openFinding = sqliteTable(
     description: text('description').notNull(),
     rowNo: integer('row_no'),
     treeNo: integer('tree_no'),
+    organismId: integer('organism_id'),
+    palmTreeQr: text('palm_tree_qr'),
+    treeLink: text('tree_link', { enum: ['linked', 'not_found', 'not_living'] }),
     dueDate: text('due_date'),
     picEmployeeId: integer('pic_employee_id'),
     state: text('state', { enum: ['open', 'in_progress'] }).notNull(),
@@ -258,6 +261,16 @@ export const openFinding = sqliteTable(
   },
   (t) => [index('open_finding_blok_idx').on(t.blokId), index('open_finding_mobile_uuid_idx').on(t.mobileUuid)],
 );
+
+/** Master Hama & Penyakit (pilihan jenis untuk temuan hama/penyakit). */
+export const pestDisease = sqliteTable('pest_disease', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: ['pest', 'disease'] }).notNull(),
+  censusGroup: text('census_group'),
+  sequence: integer('sequence').notNull(),
+});
 
 export const workPlan = sqliteTable(
   'work_plan',
@@ -303,6 +316,7 @@ export const masterTables = {
   inspection_template: inspectionTemplate,
   inspection_item: inspectionItem,
   open_finding: openFinding,
+  pest_disease: pestDisease,
 } as const;
 
 export type MasterEntity = keyof typeof masterTables;

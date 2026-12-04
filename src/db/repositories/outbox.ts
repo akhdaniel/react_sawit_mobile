@@ -127,6 +127,7 @@ export function buildTxItem(
         row_no: f.rowNo,
         tree_no: f.treeNo,
         palm_tree_qr: f.palmTreeQr,
+        organism_id: f.organismId,
         lat: f.lat,
         lng: f.lng,
         photo_ids: f.photoIds,

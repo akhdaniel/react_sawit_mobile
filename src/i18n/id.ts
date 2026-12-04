@@ -626,6 +626,7 @@ export const id = {
     role_not_allowed: 'Peran Anda tidak boleh membuat/menindaklanjuti ini',
     no_employee: 'Akun belum ditautkan ke data karyawan — hubungi admin',
     item_not_in_template: 'Item checklist bukan milik template',
+    organism_category_mismatch: 'Jenis hama/penyakit tidak sesuai kategori temuan',
     duplicate_item: 'Item checklist terisi dua kali',
     invalid_value: 'Isian checklist tidak sesuai tipe item',
     required_item_missing: 'Item checklist wajib belum diisi',
@@ -727,6 +728,8 @@ export const id = {
       role_not_allowed: 'Peran Anda tidak boleh membuat inspeksi jenis ini',
       no_employee: 'Akun belum ditautkan ke data karyawan — hubungi admin',
       item_not_in_template: 'Item checklist bukan milik template',
+      organism_category_mismatch: 'Jenis hama/penyakit tidak sesuai kategori temuan',
+      unknown_organism: 'Jenis hama/penyakit tidak dikenal — sinkron dulu',
       duplicate_item: 'Item checklist terisi dua kali',
       invalid_value: 'Ada isian checklist yang tidak sesuai',
       required_item_missing: 'Isi semua item wajib',
@@ -771,6 +774,7 @@ export const id = {
     scanHint: 'Arahkan kamera ke label QR di batang pokok.',
     qrInvalid: 'Bukan QR pokok sawit (TREE-…). Coba label lain.',
     qrUnknown: 'Format QR pokok tidak dikenali; temuan tidak akan tertaut ke data pokok di ERP.',
+    organism: 'Jenis hama/penyakit (opsional)',
     photo: 'Foto temuan',
     photoRequired: 'Foto wajib untuk temuan mayor/kritis',
     add: 'Simpan temuan',
@@ -783,6 +787,13 @@ export const id = {
     none: 'Tidak ada temuan terbuka di afdeling Anda.',
     count: '{count} temuan',
     states: { open: 'Terbuka', in_progress: 'Ditindaklanjuti', pending: 'Belum diterima server' },
+    treeLink: { not_found: 'Pokok tidak terdaftar', not_living: 'Pokok sudah mati/diganti' },
+    treeLinkHint: {
+      not_found:
+        'Pokok di lokasi/QR ini tidak terdaftar di ERP, jadi riwayat kesehatan pokok tidak tercatat. Periksa QR atau baris & nomor pokok, lalu kirim koreksi inspeksi.',
+      not_living:
+        'Pokok di lokasi ini tercatat sudah mati/diganti di ERP dan belum ada pokok sisipannya. Periksa lokasi temuan atau laporkan ke asisten.',
+    },
     overdue: 'Lewat jatuh tempo',
     followup: 'Tindak Lanjut',
     history: 'Tindak lanjut dari HP ini ({count})',
@@ -1128,6 +1139,7 @@ export const id = {
     inspection_template: 'Template inspeksi',
     inspection_item: 'Item checklist',
     open_finding: 'Temuan terbuka',
+    pest_disease: 'Hama & penyakit',
   },
   document: {
     title: 'Dokumen ERP',

@@ -329,6 +329,7 @@ export const inspectionFinding = sqliteTable(
     rowNo: integer('row_no'),
     treeNo: integer('tree_no'),
     palmTreeQr: text('palm_tree_qr'),
+    organismId: integer('organism_id'),
     lat: real('lat'),
     lng: real('lng'),
     photoIds: text('photo_ids', { mode: 'json' }).$type<string[]>().notNull(),

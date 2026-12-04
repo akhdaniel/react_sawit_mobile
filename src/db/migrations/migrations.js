@@ -35,6 +35,7 @@ import m0030 from './0030_tracking.sql';
 import m0031 from './0031_append_only_guards_v9.sql';
 import m0032 from './0032_track_end_reason.sql';
 import m0033 from './0033_append_only_guards_v10.sql';
+import m0034 from './0034_pest_disease.sql';
 
   export default {
     journal,
@@ -72,7 +73,8 @@ m0029,
 m0030,
 m0031,
 m0032,
-m0033
+m0033,
+m0034
     }
   }
   

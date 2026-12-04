@@ -100,6 +100,7 @@ export default function NewInspectionScreen() {
             rowNo: f.rowNo,
             treeNo: f.treeNo,
             palmTreeQr: f.palmTreeQr,
+            organismId: f.organismId,
             lat: f.lat,
             lng: f.lng,
             photoIds: f.photoIds,

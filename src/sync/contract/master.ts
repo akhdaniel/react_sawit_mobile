@@ -306,6 +306,24 @@ export const inspectionItemSchema = z.object({
   required: z.boolean(),
 });
 
+export const PEST_DISEASE_KINDS = ['pest', 'disease'] as const;
+export type PestDiseaseKind = (typeof PEST_DISEASE_KINDS)[number];
+/** Kategori temuan yang punya jenis hama/penyakit (master), cermin ERP. */
+export const ORGANISM_KIND_BY_CATEGORY: Readonly<Record<string, PestDiseaseKind>> = { hama: 'pest', penyakit: 'disease' };
+
+/** Master Hama & Penyakit ERP (pilihan jenis di temuan hama/penyakit). */
+export const pestDiseaseSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(PEST_DISEASE_KINDS),
+  census_group: z.string().nullish(),
+  sequence: z.int(),
+});
+
+/** Hasil pencocokan pokok temuan di ERP (Pelacakan Pohon): tertaut, tidak terdaftar, atau sudah mati/diganti. */
+export const TREE_LINKS = ['linked', 'not_found', 'not_living'] as const;
+
 /** Temuan terbuka/ditindaklanjuti ERP (semua afdeling; HP menyaring ke afdeling pengguna). */
 export const openFindingSchema = z.object({
   id,
@@ -317,6 +335,9 @@ export const openFindingSchema = z.object({
   description: z.string(),
   row_no: z.int().nonnegative().nullish(),
   tree_no: z.int().nonnegative().nullish(),
+  organism_id: id.nullish(),
+  palm_tree_qr: z.string().nullish(),
+  tree_link: z.enum(TREE_LINKS).nullish(),
   due_date: z.iso.date().nullish(),
   pic_employee_id: id.nullish(),
   state: z.enum(['open', 'in_progress']),
@@ -343,6 +364,7 @@ export const masterSchemas = {
   inspection_template: inspectionTemplateSchema,
   inspection_item: inspectionItemSchema,
   open_finding: openFindingSchema,
+  pest_disease: pestDiseaseSchema,
 } as const;
 
 export type MasterEntityName = keyof typeof masterSchemas;

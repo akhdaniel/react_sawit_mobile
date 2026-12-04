@@ -829,6 +829,7 @@ describe('inspeksi', () => {
     row_no: 12,
     tree_no: 7,
     palm_tree_qr: null,
+    organism_id: null,
     lat: null,
     lng: null,
     photo_ids: [],
@@ -897,6 +898,16 @@ describe('inspeksi', () => {
     const kerani = await login('kerani.panen');
     const [role] = await send(kerani.access_token, inspection(kerani.user.id));
     assert.equal(role!.reason, 'role_not_allowed');
+    // Jenis hama/penyakit dari master harus sesuai kategori temuan.
+    const [organismOk, organismMismatch, organismUnknown] = await send(
+      insp.access_token,
+      inspection(insp.user.id, { findings: [finding({ category: 'hama', organism_id: 1 })] }),
+      inspection(insp.user.id, { findings: [finding({ category: 'penyakit', organism_id: 1 })] }),
+      inspection(insp.user.id, { findings: [finding({ category: 'hama', organism_id: 999 })] }),
+    );
+    assert.equal(organismOk!.status, 'accepted');
+    assert.equal(organismMismatch!.reason, 'organism_category_mismatch');
+    assert.equal(organismUnknown!.reason, 'unknown_master_ref');
   });
 
   it('hanya temuan kritis yang masuk antrean asisten; temuan lain langsung menjadi temuan terbuka', async () => {

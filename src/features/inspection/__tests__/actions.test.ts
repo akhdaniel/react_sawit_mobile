@@ -53,6 +53,7 @@ it('menyimpan inspeksi, temuan, dan foto kamera atomik; item kontrak sah untuk d
           rowNo: 3,
           treeNo: null,
           palmTreeQr: null,
+          organismId: null,
           lat: 0.51,
           lng: 101.41,
           photoIds: [PHOTO_B],

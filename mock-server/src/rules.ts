@@ -4,7 +4,7 @@
  */
 import { computeScore, lineError, SCORE_TOLERANCE, taksasiValid, type CalcItem } from '../../src/features/inspection/calc';
 import { isInsideGeojson } from '../../src/lib/geo';
-import { FINDING_CATEGORIES, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
+import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
 import type { Store } from './store';
 
 type Block = { id: number; afdeling_id: number; bjr_kg: number; ha: number };
@@ -392,6 +392,11 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       for (const f of p.findings) {
         if (!(FINDING_CATEGORIES as readonly string[]).includes(f.category)) return { ok: false, reason: 'invalid_category', flags };
         if (f.item_id != null && !byId.has(f.item_id)) return { ok: false, reason: 'item_not_in_template', flags };
+        if (f.organism_id != null) {
+          const organism = store.listMaster<{ id: number; kind: string }>('pest_disease').find((o) => o.id === f.organism_id);
+          if (!organism) return { ok: false, reason: 'unknown_master_ref', flags };
+          if (ORGANISM_KIND_BY_CATEGORY[f.category] !== organism.kind) return { ok: false, reason: 'organism_category_mismatch', flags };
+        }
         if (findingTaken(store, f.finding_uuid, item.meta.correction_of)) return { ok: false, reason: 'duplicate_finding_uuid', flags };
       }
       const score = computeScore(items, p.lines, template.pass_score_pct);

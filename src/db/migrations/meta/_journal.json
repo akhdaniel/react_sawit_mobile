@@ -239,6 +239,13 @@
       "when": 1796185726043,
       "tag": "0033_append_only_guards_v10",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796369170600,
+      "tag": "0034_pest_disease",
+      "breakpoints": true
     }
   ]
 }

@@ -225,6 +225,8 @@ export const inspectionFindingSchema = z.object({
   row_no: count.nullable(),
   tree_no: count.nullable(),
   palm_tree_qr: z.string().nullable(),
+  /** Jenis hama/penyakit (master) untuk kategori hama/penyakit. */
+  organism_id: id.nullable(),
   lat: z.number().min(-90).max(90).nullable(),
   lng: z.number().min(-180).max(180).nullable(),
   photo_ids: z.array(uuid),

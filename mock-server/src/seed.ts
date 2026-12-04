@@ -300,6 +300,12 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
   ];
 
   const open_finding: SeedMaster['open_finding'] = [];
+  // Cermin data awal master Hama & Penyakit ERP (sebagian).
+  const pest_disease: SeedMaster['pest_disease'] = [
+    { id: 1, code: 'UAP', name: 'Ulat Api', kind: 'pest', census_group: null, sequence: 20 },
+    { id: 2, code: 'KTD', name: 'Kumbang Tanduk', kind: 'pest', census_group: null, sequence: 10 },
+    { id: 3, code: 'GNB', name: 'Ganoderma (Busuk Pangkal Batang)', kind: 'disease', census_group: 'ganoderma', sequence: 10 },
+  ];
 
   // employee_id: karyawan seed yang ditautkan (mandor panen/rawat = mandor kemandoran pertama/rawat AFD01).
   const user = (id: number, login: string, name: string, roles: Role[], afdeling_ids: number[], employee_id: number): SeedUser => ({
@@ -342,6 +348,7 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
       inspection_template,
       inspection_item,
       open_finding,
+      pest_disease,
     },
     users,
   };

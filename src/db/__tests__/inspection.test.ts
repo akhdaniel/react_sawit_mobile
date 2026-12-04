@@ -10,6 +10,7 @@ import {
   inspectionView,
   isSelfInspection,
   listOpenFindings,
+  organismOptions,
   taksasiEstimate,
   templatesForRoles,
   validateFollowup,
@@ -18,6 +19,8 @@ import {
   type InspectionInput,
 } from '@/db/repositories/inspection';
 import { attendance, inspection, inspectionFinding, photo } from '@/db/schema';
+import { applyMasterChanges } from '@/db/repositories/master';
+import { masterResponseSchema } from '@/sync/contract';
 import { createTestDb } from '@/test/db';
 import { attendanceRow, inspectionItemIds, photoRow, seedInspectionMaster, seedMaster, txCommon, uuid } from '@/test/fixtures';
 
@@ -55,6 +58,7 @@ function finding(over: Partial<FindingInput> = {}): FindingInput {
     rowNo: 12,
     treeNo: 7,
     palmTreeQr: null,
+    organismId: null,
     lat: 0.51,
     lng: 101.41,
     photoIds: [],
@@ -233,5 +237,58 @@ describe('inspeksi: simpan, koreksi, temuan terbuka', () => {
     const local = finding();
     createInspection(db, common(), input({ findings: [local] }));
     expect(validateFollowup(db, { findingRef: local.findingUuid, actionText: 'Kutip', done: true, photoIds: [] }, ['mandor_panen'])).toEqual([]);
+  });
+});
+
+describe('inspeksi: jenis hama/penyakit (master)', () => {
+  function withOrganisms() {
+    const db = setup();
+    const page = masterResponseSchema.parse({
+      cursor: 'v9',
+      server_time: '2026-10-18T01:00:00Z',
+      changes: {
+        pest_disease: {
+          upserts: [
+            { id: 1, code: 'UAP', name: 'Ulat Api', kind: 'pest', census_group: null, sequence: 20 },
+            { id: 2, code: 'KTD', name: 'Kumbang Tanduk', kind: 'pest', census_group: null, sequence: 10 },
+            { id: 3, code: 'GNB', name: 'Ganoderma', kind: 'disease', census_group: 'ganoderma', sequence: 10 },
+          ],
+        },
+        open_finding: {
+          upserts: [
+            {
+              id: 950, mobile_uuid: null, inspection_id: null, blok_id: 1, category: 'penyakit', severity: 'major',
+              description: 'Tubuh buah di pangkal', row_no: 4, tree_no: 9, organism_id: 3, palm_tree_qr: null,
+              tree_link: 'not_found', due_date: '2026-10-21', pic_employee_id: null, state: 'open',
+            },
+          ],
+        },
+      },
+    });
+    applyMasterChanges(db, page.changes, page.cursor);
+    return db;
+  }
+
+  it('pilihan jenis mengikuti kategori; jenis harus sesuai kategori', () => {
+    const db = withOrganisms();
+    expect(organismOptions(db, 'hama').map((o) => o.name)).toEqual(['Kumbang Tanduk', 'Ulat Api']);
+    expect(organismOptions(db, 'penyakit').map((o) => o.id)).toEqual([3]);
+    expect(organismOptions(db, 'brondolan_tinggal')).toEqual([]);
+    const mandor = { roles: ['mandor_panen'] as const, employeeId: 10 };
+    expect(validateInspection(db, input({ findings: [finding({ category: 'hama', organismId: 1 })] }), mandor)).toEqual([]);
+    expect(validateInspection(db, input({ findings: [finding({ category: 'penyakit', organismId: 1 })] }), mandor)).toContain(
+      'organism_category_mismatch',
+    );
+    expect(validateInspection(db, input({ findings: [finding({ category: 'hama', organismId: 99 })] }), mandor)).toContain('unknown_organism');
+  });
+
+  it('temuan terbuka membawa nama jenis dan status tautan pokok dari ERP', () => {
+    const db = withOrganisms();
+    const f = listOpenFindings(db, [1]).find((x) => x.ref === 'id:950')!;
+    expect({ organism: f.organism, treeLink: f.treeLink }).toEqual({ organism: 'Ganoderma', treeLink: 'not_found' });
+    const c = common();
+    createInspection(db, c, input({ findings: [finding({ category: 'hama', organismId: 2 })] }));
+    const local = listOpenFindings(db, [1]).find((x) => x.source === 'local')!;
+    expect({ organism: local.organism, treeLink: local.treeLink }).toEqual({ organism: 'Kumbang Tanduk', treeLink: null });
   });
 });

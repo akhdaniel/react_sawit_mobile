@@ -98,7 +98,8 @@ export default function FindingsScreen() {
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Txt style={{ fontWeight: '700' }}>
-                    {t(`finding.categories.${f.category as 'lainnya'}`)} · {t('inspection.block')} {f.blockCode}
+                    {t(`finding.categories.${f.category as 'lainnya'}`)}
+                    {f.organism ? `: ${f.organism}` : ''} · {t('inspection.block')} {f.blockCode}
                   </Txt>
                   <Txt variant="small" numberOfLines={2} style={{ color: colors.textMuted }}>
                     {f.description}
@@ -107,6 +108,9 @@ export default function FindingsScreen() {
                     <StatusPill label={t(`finding.severities.${f.severity}`)} tone={SEVERITY_TONE[f.severity]} />
                     <StatusPill label={t(`findings.states.${f.state}`)} tone={f.state === 'pending' ? 'warning' : 'primary'} />
                     {f.dueDate && <StatusPill label={overdue ? t('findings.overdue') : t('finding.due', { date: f.dueDate })} tone={overdue ? 'danger' : 'neutral'} />}
+                    {(f.treeLink === 'not_found' || f.treeLink === 'not_living') && (
+                      <StatusPill label={t(`findings.treeLink.${f.treeLink}`)} tone={f.treeLink === 'not_found' ? 'danger' : 'warning'} />
+                    )}
                     {f.lastFollowup && (
                       <StatusPill
                         label={t('findings.lastFollowup', {
@@ -133,7 +137,13 @@ export default function FindingsScreen() {
               <StatusPill label={t(`findings.states.${open.state}`)} tone={open.state === 'pending' ? 'warning' : 'primary'} />
               {open.dueDate && <StatusPill label={t('finding.due', { date: open.dueDate })} tone="neutral" />}
             </View>
+            {open.organism && <Txt style={{ fontWeight: '700' }}>{open.organism}</Txt>}
             <Txt>{open.description}</Txt>
+            {(open.treeLink === 'not_found' || open.treeLink === 'not_living') && (
+              <Card padded style={{ backgroundColor: colors.warningSoft }}>
+                <Txt variant="small">{t(`findings.treeLinkHint.${open.treeLink}`)}</Txt>
+              </Card>
+            )}
             <Txt variant="small" style={{ color: colors.textMuted }}>
               {t('inspection.block')} {open.blockCode}
               {open.rowNo || open.treeNo ? ` · ${t('finding.location', { row: open.rowNo ?? '—', tree: open.treeNo ?? '—' })}` : ''}
