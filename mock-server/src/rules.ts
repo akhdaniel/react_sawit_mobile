@@ -4,7 +4,7 @@
  */
 import { computeScore, lineError, SCORE_TOLERANCE, taksasiValid, type CalcItem } from '../../src/features/inspection/calc';
 import { isInsideGeojson } from '../../src/lib/geo';
-import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
+import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, TREE_WORK_TYPES, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
 import type { Store } from './store';
 
 type Block = { id: number; afdeling_id: number; bjr_kg: number; ha: number };
@@ -235,6 +235,12 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       if (usage === 'none' && p.materials.length > 0) return { ok: false, reason: 'material_not_allowed', flags };
       const ids = p.materials.map((m) => m.product_id);
       if (new Set(ids).size !== ids.length) return { ok: false, reason: 'duplicate_material', flags };
+      // Cermin ERP: pokok hanya untuk jenis pengendalian; QR/temuan tidak dicocokkan di mock (ERP memberi penanda info).
+      const trees = p.trees ?? [];
+      if (trees.length && !TREE_WORK_TYPES.includes(p.work_type)) return { ok: false, reason: 'trees_not_allowed', flags };
+      const treeKeys = trees.map((x) => (x.palm_tree_qr ?? '').trim().toUpperCase() || (x.finding_ref ?? '').trim());
+      if (treeKeys.some((k) => !k)) return { ok: false, reason: 'invalid_tree', flags };
+      if (new Set(treeKeys).size !== treeKeys.length) return { ok: false, reason: 'duplicate_tree', flags };
       for (const m of p.materials) {
         const prod = store.getMaster<{ id: number; dosage_per_ha?: number | null }>('product', m.product_id);
         if (!prod) return { ok: false, reason: 'unknown_product', flags };

@@ -519,6 +519,7 @@ describe('tiket perawatan', () => {
       weather: null,
       notes: null,
       materials: [{ product_id: 1, qty: 3 }],
+      trees: [],
       ...over,
     },
   });
@@ -533,11 +534,24 @@ describe('tiket perawatan', () => {
       maintenance(user.id, { work_type: 'perawatan_parit', area_ha: 0, hk: 0.5, materials: [] }),
       maintenance(user.id, { work_type: 'pengendalian_tikus', materials: [] }),
       maintenance(user.id, { work_type: 'babat_gawangan' }),
+      // Pokok yang diperlakukan: hanya jenis pengendalian, tanpa duplikat.
+      maintenance(user.id, { trees: [{ palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null }] }),
+      maintenance(user.id, {
+        work_type: 'pengendalian_tikus',
+        trees: [
+          { palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null },
+          { palm_tree_qr: 'tree-e1-a01-001-001', finding_ref: null },
+        ],
+      }),
+      maintenance(user.id, { work_type: 'pengendalian_tikus', trees: [{ palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null }] }),
     ];
     const r = transactionsResponseSchema.parse((await call('POST', '/transactions', { items }, access_token)).json);
     assert.deepEqual(
       r.results.map((x) => x.reason ?? x.status),
-      ['accepted', 'accepted', 'over_dose', 'invalid_work_qty', 'accepted', 'material_required', 'material_not_allowed'],
+      [
+        'accepted', 'accepted', 'over_dose', 'invalid_work_qty', 'accepted', 'material_required', 'material_not_allowed',
+        'trees_not_allowed', 'duplicate_tree', 'accepted',
+      ],
     );
   });
 

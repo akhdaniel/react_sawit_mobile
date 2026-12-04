@@ -246,6 +246,20 @@
       "when": 1796369170600,
       "tag": "0034_pest_disease",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796371506848,
+      "tag": "0035_maintenance_trees",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796371508347,
+      "tag": "0036_append_only_guards_v11",
+      "breakpoints": true
     }
   ]
 }

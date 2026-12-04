@@ -12,8 +12,19 @@ import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { DosageStatus } from '../../features/fertilization/calc';
 import { findRate } from '../../features/harvest/calc';
 import { findMaintenanceLine, maintenanceWage, materialDosage, workQty, workUnit } from '../../features/maintenance/calc';
-import { WORK_TYPE_MATERIALS, type MaintenanceWorkType } from '../../sync/contract/master';
-import { afdeling, block, employee, gang, harvestRate, maintenanceTicket, product, subBlok, type MaintenanceMaterial } from '../schema';
+import { TREE_WORK_TYPES, WORK_TYPE_MATERIALS, type MaintenanceWorkType } from '../../sync/contract/master';
+import {
+  afdeling,
+  block,
+  employee,
+  gang,
+  harvestRate,
+  maintenanceTicket,
+  product,
+  subBlok,
+  type MaintenanceMaterial,
+  type MaintenanceTree,
+} from '../schema';
 import type { AppDatabase } from '../types';
 import { presentEmployeeIds } from './attendance';
 
@@ -36,6 +47,9 @@ export type MaintenanceErrorCode =
   | 'invalid_qty'
   | 'area_required_for_dosage'
   | 'over_dose'
+  | 'trees_not_allowed'
+  | 'invalid_tree'
+  | 'duplicate_tree'
   | 'correction_target_invalid';
 
 export interface MaintenanceInput {
@@ -51,6 +65,8 @@ export interface MaintenanceInput {
   weather: MaintenanceTicketRow['weather'];
   notes: string | null;
   materials: MaintenanceMaterial[];
+  /** Pokok yang diperlakukan (jenis pengendalian saja); kosong = tidak dirinci. */
+  trees?: MaintenanceTree[];
   correctionOf?: string | null;
 }
 
@@ -175,6 +191,12 @@ export function validateMaintenance(db: AppDatabase, input: MaintenanceInput): M
     else if (materialDosage(p.dosagePerHa, m.qty, input.areaHa).status === 'over') issues.push('over_dose');
   }
 
+  const trees = input.trees ?? [];
+  if (trees.length && !TREE_WORK_TYPES.includes(input.workType)) issues.push('trees_not_allowed');
+  const keys = trees.map((x) => (x.palm_tree_qr ?? '').trim().toUpperCase() || (x.finding_ref ?? '').trim());
+  if (keys.some((k) => !k)) issues.push('invalid_tree');
+  if (new Set(keys).size !== keys.length) issues.push('duplicate_tree');
+
   if (input.correctionOf && !canCorrectMaintenance(db, input.correctionOf)) issues.push('correction_target_invalid');
   return [...new Set(issues)];
 }
@@ -216,6 +238,7 @@ export function createMaintenanceTicket(
       weather: input.weather,
       notes: input.notes?.trim() || null,
       materials: input.materials,
+      trees: (input.trees ?? []).map((x) => ({ palm_tree_qr: x.palm_tree_qr?.trim().toUpperCase() || null, finding_ref: x.finding_ref || null })),
     })
     .run();
   return common.mobileUuid;

@@ -21,16 +21,24 @@ import { useTableQuery } from '@/db/provider';
 import { rawatGangs } from '@/db/repositories/fertilization';
 import { subBloksOf } from '@/db/repositories/harvest';
 import { maintenanceEstimate, maintenanceMaterials, type MaintenanceTicketRow } from '@/db/repositories/maintenance';
-import { block, maintenanceTicket, type MaintenanceMaterial } from '@/db/schema';
+import { block, maintenanceTicket, type MaintenanceMaterial, type MaintenanceTree } from '@/db/schema';
 import { useSession } from '@/features/auth/session-store';
 import { useRawatContinue } from '@/features/entry/StageContinue';
 import { usePresentFieldWorkers, WorkerPicker } from '@/features/entry/WorkerPicker';
 import { formatRupiah } from '@/features/harvest/calc';
 import { continueTicket } from '@/features/harvest/stage';
 import { saveMaintenanceTicket } from '@/features/maintenance/actions';
+import { TreatedTrees } from '@/features/maintenance/TreatedTrees';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
-import { MAINTENANCE_WORK_TYPES, WEATHERS, WORK_TYPE_MATERIALS, type MaintenanceWorkType } from '@/sync/contract';
+import {
+  MAINTENANCE_WORK_TYPES,
+  TREE_WORK_TYPES,
+  WEATHERS,
+  WORK_TYPE_MATERIALS,
+  WORK_TYPE_UNITS,
+  type MaintenanceWorkType,
+} from '@/sync/contract';
 import { colors, radius, spacing } from '@/theme';
 
 type Weather = NonNullable<MaintenanceTicketRow['weather']>;
@@ -63,6 +71,7 @@ export default function NewMaintenanceTicketScreen() {
   const [trees, setTrees] = useState(original?.treeCount ?? 0);
   const [hk, setHk] = useState(original?.hk ?? 1);
   const [materials, setMaterials] = useState<MaintenanceMaterial[]>(original?.materials ?? []);
+  const [treated, setTreated] = useState<MaintenanceTree[]>(original?.trees ?? []);
   const [picking, setPicking] = useState(false);
   const [weather, setWeather] = useState<Weather | null>(original?.weather ?? null);
   const [notes, setNotes] = useState(original?.notes ?? '');
@@ -102,6 +111,7 @@ export default function NewMaintenanceTicketScreen() {
   /** Pekerjaan manual tidak memakai material: material jenis sebelumnya dibuang, seperti form ERP. */
   const selectWorkType = (w: MaintenanceWorkType) => {
     setWorkType(w);
+    if (!TREE_WORK_TYPES.includes(w)) setTreated([]);
     if (WORK_TYPE_MATERIALS[w] === 'none') {
       setMaterials([]);
       setPicking(false);
@@ -130,6 +140,7 @@ export default function NewMaintenanceTicketScreen() {
         weather,
         notes: notes.trim() || null,
         materials,
+        trees: treated,
         correctionOf: original?.mobileUuid ?? null,
       });
       if (!r.ok) {
@@ -241,6 +252,19 @@ export default function NewMaintenanceTicketScreen() {
           </Txt>
         )}
       </Card>
+
+      {TREE_WORK_TYPES.includes(workType) && (
+        <TreatedTrees
+          blockId={effBlockId}
+          blockCode={theBlock?.code ?? null}
+          value={treated}
+          onChange={(next) => {
+            setTreated(next);
+            // Tiket bersatuan pokok: jumlah pokok mengikuti daftar pokok yang diperlakukan.
+            if (WORK_TYPE_UNITS[workType] === 'tree' && next.length) setTrees(next.length);
+          }}
+        />
+      )}
 
       {materialUsage !== 'none' && <SectionTitle>{t('maintenance.materials')}</SectionTitle>}
       {materialUsage !== 'none' && estimate.materials.length === 0 && (

@@ -36,6 +36,8 @@ import m0031 from './0031_append_only_guards_v9.sql';
 import m0032 from './0032_track_end_reason.sql';
 import m0033 from './0033_append_only_guards_v10.sql';
 import m0034 from './0034_pest_disease.sql';
+import m0035 from './0035_maintenance_trees.sql';
+import m0036 from './0036_append_only_guards_v11.sql';
 
   export default {
     journal,
@@ -74,7 +76,9 @@ m0030,
 m0031,
 m0032,
 m0033,
-m0034
+m0034,
+m0035,
+m0036
     }
   }
   

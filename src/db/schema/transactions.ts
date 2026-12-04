@@ -5,6 +5,7 @@
  * koreksi = baris baru dengan correction_of = mobile_uuid asal. Aturan ini dijaga oleh
  * trigger SQLite (lihat migrasi append_only_guards) dan oleh src/db/tx-status.ts.
  */
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import { TX_STATUSES } from '../tx-status';
@@ -165,6 +166,12 @@ export const fertilizationTicket = sqliteTable(
 );
 
 /** Baris material, disimpan dalam bentuk kontrak API (dikirim apa adanya). */
+/** Pokok yang diperlakukan (tiket pengendalian): QR pokok dipindai, atau rujukan temuan terbuka. */
+export interface MaintenanceTree {
+  palm_tree_qr: string | null;
+  finding_ref: string | null;
+}
+
 export interface MaintenanceMaterial {
   product_id: number;
   qty: number;
@@ -187,6 +194,7 @@ export const maintenanceTicket = sqliteTable(
     weather: text('weather', { enum: ['cerah', 'berawan', 'hujan_ringan', 'hujan_lebat'] }),
     notes: text('notes'),
     materials: text('materials', { mode: 'json' }).$type<MaintenanceMaterial[]>().notNull(),
+    trees: text('trees', { mode: 'json' }).$type<MaintenanceTree[]>().notNull().default(sql`'[]'`),
   },
   (t) => [
     index('maintenance_ticket_date_worker_idx').on(t.workDate, t.workerEmployeeId),

@@ -126,6 +126,10 @@ export const fertilizationTicketPayloadSchema = z.object({
 });
 
 export const maintenanceMaterialSchema = z.object({ product_id: id, qty: z.number().positive() });
+/** Pokok yang diperlakukan pada tiket pengendalian: QR pokok, atau rujukan temuan terbuka (finding_uuid / id:<ERP>). */
+export const maintenanceTreeSchema = z
+  .object({ palm_tree_qr: z.string().nullable(), finding_ref: z.string().nullable() })
+  .refine((t) => !!(t.palm_tree_qr || t.finding_ref), 'palm_tree_qr atau finding_ref wajib');
 
 /**
  * Tiket perawatan: satu pekerja per tiket, material sebagai baris tiket, seperti tiket perawatan ERP
@@ -144,6 +148,8 @@ export const maintenanceTicketPayloadSchema = z.object({
   weather: z.enum(WEATHERS).nullable(),
   notes: z.string().nullable(),
   materials: z.array(maintenanceMaterialSchema),
+  /** Opsional di server (HP lama tidak mengirim); hanya untuk jenis pengendalian hama/tikus/penyakit. */
+  trees: z.array(maintenanceTreeSchema),
 });
 
 /** @deprecated Diganti tiket perawatan (maintenance_ticket); tetap untuk transaksi lama yang belum terkirim. */

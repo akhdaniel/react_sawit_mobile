@@ -167,6 +167,8 @@ export const MAINTENANCE_WORK_TYPES = [
   'lainnya',
 ] as const;
 export type MaintenanceWorkType = (typeof MAINTENANCE_WORK_TYPES)[number];
+/** Jenis perawatan yang boleh merinci pokok yang diperlakukan (cermin ERP). */
+export const TREE_WORK_TYPES: readonly MaintenanceWorkType[] = ['pengendalian_hama', 'pengendalian_tikus', 'pengendalian_penyakit'];
 export const WORK_TYPE_UNITS: Readonly<Record<MaintenanceWorkType, 'ha' | 'tree' | 'hk'>> = {
   semprot_gulma: 'ha',
   babat_gawangan: 'ha',

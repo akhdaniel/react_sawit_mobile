@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm';
+
 import { saveAttendance } from '@/db/repositories/attendance';
 import { buildDailySummary } from '@/db/repositories/daily-report';
 import {
@@ -11,7 +13,9 @@ import {
   type MaintenanceInput,
 } from '@/db/repositories/maintenance';
 import { applyMasterChanges } from '@/db/repositories/master';
+import { buildTxItem } from '@/db/repositories/outbox';
 import { masterResponseSchema } from '@/sync/contract';
+import { maintenanceTicket } from '@/db/schema';
 import { createTestDb } from '@/test/db';
 import { attendanceRow, seedMaster, txCommon } from '@/test/fixtures';
 
@@ -98,6 +102,29 @@ describe('tiket perawatan', () => {
     expect(validateMaintenance(db, { ...base, gangId: 1 })).toEqual(['gang_not_rawat']);
     expect(validateMaintenance(db, { ...base, workerEmployeeId: 10 })).toEqual(['worker_not_present']);
     expect(validateMaintenance(db, { ...base, workType: 'perawatan_parit', areaHa: 0, hk: 0.5, materials: [] })).toEqual([]);
+  });
+
+  it('pokok yang diperlakukan: hanya jenis pengendalian, tanpa duplikat; ikut payload', () => {
+    const db = setup();
+    const qr = { palm_tree_qr: 'TREE-E1-A01-001-001', finding_ref: null };
+    const pest = { ...base, workType: 'pengendalian_tikus' as const };
+    expect(validateMaintenance(db, { ...base, trees: [qr] })).toEqual(['trees_not_allowed']);
+    expect(validateMaintenance(db, { ...pest, trees: [qr, { finding_ref: 'id:900', palm_tree_qr: null }] })).toEqual([]);
+    expect(validateMaintenance(db, { ...pest, trees: [qr, { ...qr, palm_tree_qr: ' tree-e1-a01-001-001' }] })).toEqual(['duplicate_tree']);
+    expect(validateMaintenance(db, { ...pest, trees: [{ palm_tree_qr: ' ', finding_ref: null }] })).toEqual(['invalid_tree']);
+
+    const c = { ...txCommon(), status: 'queued' as const };
+    createMaintenanceTicket(db, c, { ...pest, trees: [{ palm_tree_qr: ' tree-e1-a01-001-001', finding_ref: null }] });
+    const row = db.select().from(maintenanceTicket).where(eq(maintenanceTicket.mobileUuid, c.mobileUuid)).get()!;
+    expect(row.trees).toEqual([qr]);
+    const built = buildTxItem(db, 'maintenance_ticket', row, '1.0.0');
+    if (!built.ok) throw new Error(built.error);
+    expect(built.item.payload).toMatchObject({ trees: [qr] });
+    // Tiket lama (sebelum kolom ada) tetap membawa daftar kosong.
+    const old = { ...txCommon(), status: 'queued' as const };
+    createMaintenanceTicket(db, old, base);
+    const oldRow = db.select().from(maintenanceTicket).where(eq(maintenanceTicket.mobileUuid, old.mobileUuid)).get()!;
+    expect(oldRow.trees).toEqual([]);
   });
 
   it('estimasi: upah tarif kelas medan sub blok × luas, batas dosis per material', () => {
