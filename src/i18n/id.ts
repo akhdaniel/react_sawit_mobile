@@ -570,6 +570,7 @@ export const id = {
       signal_gap: 'Jejak terputus',
       no_track: 'SPB tanpa jejak',
       tree_not_found: 'Pokok tidak terdaftar',
+      blok_without_bjr: 'BJR blok kosong',
     },
     error: {
       unknown_target: 'Item tidak ditemukan',

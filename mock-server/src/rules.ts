@@ -132,6 +132,8 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
         if (sub.block_id !== p.block_id) return { ok: false, reason: 'sub_blok_block_mismatch', flags };
       }
       if (!checkedIn(store, p.harvester_employee_id, p.work_date)) return { ok: false, reason: 'no_check_in', flags };
+      // Cermin ERP: BJR blok kosong tetap diterima (estimasi 0), ditandai untuk asisten.
+      if (!block.bjr_kg) flags.push('blok_without_bjr');
       const expected = (p.ripe + p.unripe + p.rotten) * block.bjr_kg;
       if (Math.abs(expected - p.est_kg) > EST_KG_TOLERANCE) return { ok: false, reason: 'est_kg_mismatch', flags };
       if (!item.meta.correction_of) {
