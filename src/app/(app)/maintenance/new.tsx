@@ -69,7 +69,8 @@ export default function NewMaintenanceTicketScreen() {
   const [workerId, setWorkerId] = useState<number | null>(original?.workerEmployeeId ?? null);
   const [areaHa, setAreaHa] = useState(original?.areaHa ?? 0);
   const [trees, setTrees] = useState(original?.treeCount ?? 0);
-  const [hk, setHk] = useState(original?.hk ?? 1);
+  // HK per tiket hanya 1 atau 0,5 (sama dengan ERP); total HK harian > 1 diperiksa asisten di ERP.
+  const [hk, setHk] = useState(Math.min(1, Math.max(0.5, original?.hk ?? 1)));
   const [materials, setMaterials] = useState<MaintenanceMaterial[]>(original?.materials ?? []);
   const [treated, setTreated] = useState<MaintenanceTree[]>(original?.trees ?? []);
   const [picking, setPicking] = useState(false);
@@ -182,7 +183,7 @@ export default function NewMaintenanceTicketScreen() {
   const steppers = {
     ha: <NumberStepper key="ha" label={t('maintenance.areaHa')} value={areaHa} onChange={(n) => setAreaHa(Math.max(0, n))} step={0.5} decimal large={estimate.unit === 'ha'} />,
     tree: <NumberStepper key="tree" label={t('maintenance.trees')} value={trees} onChange={(n) => setTrees(Math.max(0, Math.round(n)))} step={10} large={estimate.unit === 'tree'} />,
-    hk: <NumberStepper key="hk" label={t('maintenance.hk')} value={hk} onChange={(n) => setHk(Math.max(0, n))} step={0.5} decimal large={estimate.unit === 'hk'} />,
+    hk: <NumberStepper key="hk" label={t('maintenance.hk')} value={hk} onChange={(n) => setHk(Math.min(1, Math.max(0.5, Math.round(n * 2) / 2)))} step={0.5} decimal large={estimate.unit === 'hk'} />,
   };
   // Satuan dasar upah jenis perawatan ditampilkan paling atas.
   const order = [...(estimate.unit ? [estimate.unit] : []), ...(['ha', 'tree', 'hk'] as const).filter((u) => u !== estimate.unit)];
