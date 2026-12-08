@@ -267,6 +267,20 @@
       "when": 1796376089045,
       "tag": "0037_maintenance_work_type",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796683680472,
+      "tag": "0038_face_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1796683686788,
+      "tag": "0039_append_only_guards_v12",
+      "breakpoints": true
     }
   ]
 }

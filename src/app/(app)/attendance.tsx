@@ -3,6 +3,7 @@
  * (alasan terlambat bila lewat jam masuk) → foto grup dari kamera aplikasi → tersimpan.
  */
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -26,18 +27,24 @@ import {
   type AttendanceRow,
   type AttStatus,
   type DayAttendance,
+  type FaceColumns,
 } from '@/db/repositories/attendance';
+import { faceModelForGang, faceTemplatesFor } from '@/db/repositories/face';
 import { employee, gang } from '@/db/schema';
 import { checkIn, checkOut, correctCheckIn, type AttendanceResult } from '@/features/attendance/actions';
 import { useGangSelection } from '@/features/attendance/useGang';
 import { useSession } from '@/features/auth/session-store';
 import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCapture';
+import { faceCheck, faceColumns, type FaceCheck } from '@/features/face/verify';
 import { NfcCardButton } from '@/features/nfc/NfcCardButton';
 import { stopMandorRecording } from '@/features/tracking/recorder';
 import { t } from '@/i18n/id';
 import { appConfig } from '@/lib/config';
+import { expoPhotoIO } from '@/lib/photo.expo';
 import { useServices } from '@/lib/services';
 import { colors, radius, spacing } from '@/theme';
+
+import XsmFace from '../../../modules/xsm-face';
 
 type Employee = typeof employee.$inferSelect;
 
@@ -54,6 +61,11 @@ type CaptureRequest = DistributiveOmit<PendingCapture, 'lateReason'>;
 type PendingLate = CaptureRequest | null;
 
 const ABSENCE: AttStatus[] = ['sakit', 'izin', 'mangkir'];
+/** Peran yang memeriksa wajah saat absen (kerani tidak). */
+const FACE_ROLES = ['mandor_panen', 'mandor_rawat'];
+
+/** Foto absen per pekerja yang wajahnya tidak cocok/belum terdaftar: menunggu alasan mandor. */
+type FaceReview = { job: PendingCapture; photo: CapturedPhoto; check: FaceCheck };
 
 function statusOf(d: DayAttendance | undefined): { label: string; tone: PillTone } {
   if (!d?.checkIn) return { label: t('attendance.status.belum'), tone: 'neutral' };
@@ -73,9 +85,15 @@ export default function AttendanceScreen() {
   const { db, clock } = services;
   const afdelingIds = useSession((s) => s.user?.afdeling_ids ?? []);
   const myEmployeeId = useSession((s) => s.user?.employee_id ?? null);
+  const checksFace = useSession((s) => (s.user?.roles ?? []).some((r) => FACE_ROLES.includes(r)));
   const { gangs, selected, select } = useGangSelection();
   const gangNames = useTableQuery(['gang'], () => new Map(db.select({ id: gang.id, name: gang.name }).from(gang).all().map((g) => [g.id, g.name])));
   const workDate = clock.workDate();
+  const faceInfo = XsmFace?.modelInfo() ?? null;
+  // Model wajah bila estate kemandoran ini memakai verifikasi wajah dan pengguna adalah mandor.
+  const faceModel = useTableQuery(['estate', 'face_model', String(selected?.id)], () =>
+    selected && checksFace && faceInfo?.available ? faceModelForGang(db, selected.id, faceInfo.version) : null,
+  );
 
   const members = useTableQuery(['employee', 'attendance', String(selected?.id)], () =>
     selected ? db.select().from(employee).where(and(eq(employee.gangId, selected.id), eq(employee.active, true))).orderBy(asc(employee.name)).all() : [],
@@ -103,13 +121,16 @@ export default function AttendanceScreen() {
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [faceReview, setFaceReview] = useState<FaceReview | null>(null);
+  const [faceReason, setFaceReason] = useState('');
 
-  const showResult = (r: AttendanceResult) => {
+  const showResult = (r: AttendanceResult, note?: string) => {
     if (!r.ok) {
       Alert.alert(t('attendance.title'), issueText(db, r.issues));
       return;
     }
     const notes = [t('attendance.saved', { count: r.count })];
+    if (note) notes.push(note);
     if (r.outside) notes.push(t('attendance.outside'));
     if (r.noLocation) notes.push(t('attendance.noLocation'));
     setToast(notes.join(' · '));
@@ -124,23 +145,66 @@ export default function AttendanceScreen() {
     } else setCapture({ ...p, lateReason: null });
   };
 
-  const onCaptured = async (photo: CapturedPhoto) => {
-    const job = capture;
-    setCapture(null);
-    if (!job || !selected) return;
+  const save = async (job: PendingCapture, photo: CapturedPhoto, face?: FaceColumns, note?: string) => {
+    if (!selected) return;
     setBusy(true);
     try {
       const ctx = await services.txContext();
       if (job.kind === 'checkInAll') {
         showResult(checkIn(db, ctx, { workDate, gangId: selected.id, photo, entries: job.employeeIds.map((employeeId) => ({ employeeId, attStatus: job.status, lateReason: job.lateReason })) }));
       } else if (job.kind === 'checkInOne') {
-        showResult(checkIn(db, ctx, { workDate, gangId: selected.id, photo, entries: [{ employeeId: job.employeeId, attStatus: job.status, lateReason: job.lateReason }] }));
+        showResult(checkIn(db, ctx, { workDate, gangId: selected.id, photo, entries: [{ employeeId: job.employeeId, attStatus: job.status, lateReason: job.lateReason, face }] }), note);
       } else {
-        showResult(correctCheckIn(db, ctx, job.original, job.status, job.lateReason, photo));
+        showResult(correctCheckIn(db, ctx, job.original, job.status, job.lateReason, photo, face), note);
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const onCaptured = async (photo: CapturedPhoto) => {
+    const job = capture;
+    setCapture(null);
+    if (!job || !selected) return;
+    // Verifikasi wajah hanya untuk absen hadir per pekerja; absen semua (foto grup) diganti mode pindai (H4).
+    const employeeId = job.kind === 'checkInOne' ? job.employeeId : job.kind === 'correct' ? job.original.employeeId : null;
+    if (employeeId === null || !faceModel || !XsmFace || ABSENCE.includes(job.status)) {
+      await save(job, photo);
+      return;
+    }
+    setBusy(true);
+    let check: FaceCheck;
+    try {
+      const analysis = await XsmFace.analyze(photo.localUri, true);
+      const templates = faceTemplatesFor(db, [employeeId], faceModel.code).get(employeeId);
+      check = faceCheck(analysis, templates, { threshold: faceModel.threshold, margin: faceModel.margin }, faceModel.code);
+    } catch {
+      // Gagal memproses di HP bukan kesalahan pekerja: absen tetap tersimpan, tercatat tidak diperiksa.
+      check = { status: 'skipped', score: null, modelVersion: faceModel.code, issues: [] };
+    } finally {
+      setBusy(false);
+    }
+    if (check.status === 'match' || check.status === 'skipped') {
+      const note = check.status === 'match' ? t('attendance.face.matched', { score: (check.score ?? 0).toFixed(2) }) : undefined;
+      await save(job, photo, faceColumns(check, null), note);
+      return;
+    }
+    setFaceReason('');
+    setFaceReview({ job, photo, check });
+  };
+
+  const retakeFace = () => {
+    const review = faceReview;
+    setFaceReview(null);
+    if (!review) return;
+    expoPhotoIO.remove(review.photo.localUri);
+    setCapture(review.job);
+  };
+
+  const saveDespiteFace = () => {
+    const review = faceReview;
+    setFaceReview(null);
+    if (review) void save(review.job, review.photo, faceColumns(review.check, faceReason));
   };
 
   /** Absen pulang; bila mandor sendiri ikut pulang, rekam jejak kerjanya berhenti. */
@@ -214,6 +278,19 @@ export default function AttendanceScreen() {
               onPress={() => void saveWithoutPhoto((ctx) => doCheckOut(ctx, { workDate, gangId: selected!.id, employeeIds: toCheckOut.map((w) => w.id) }))}
             />
           </Card>
+
+          {faceModel && (
+            <Card>
+              <ListRow
+                icon="face-recognition"
+                tone="primary"
+                label={t('attendance.face.enroll')}
+                description={t('attendance.face.enrollHint')}
+                last
+                onPress={() => router.push('/face-enroll')}
+              />
+            </Card>
+          )}
 
           {!!toast && (
             <View style={styles.toast} accessibilityRole="alert">
@@ -323,8 +400,33 @@ export default function AttendanceScreen() {
         </Card>
       </Sheet>
 
+      {/* Wajah tidak cocok / belum terdaftar: mandor memilih foto ulang atau tetap menyimpan dengan alasan. */}
+      <Sheet visible={!!faceReview} title={faceReview ? t(`attendance.face.title.${faceReview.check.status === 'no_template' ? 'no_template' : 'no_match'}`) : ''} onClose={retakeFace}>
+        {faceReview && (
+          <>
+            <Txt>
+              {faceReview.check.status === 'no_template'
+                ? t('attendance.face.noTemplateHint')
+                : t('attendance.face.noMatchHint', { score: faceReview.check.score === null ? '-' : faceReview.check.score.toFixed(2) })}
+            </Txt>
+            {faceReview.check.issues.length > 0 && (
+              <Txt>{faceReview.check.issues.map((i) => t(`faceTrial.issue.${i}`)).join(', ')}</Txt>
+            )}
+            <View style={styles.wrap}>
+              {t('attendance.face.reasons').split('|').map((r) => (
+                <Chip key={r} label={r} selected={faceReason === r} onPress={() => setFaceReason(r)} />
+              ))}
+            </View>
+            <TextField label={t('attendance.face.reason')} value={faceReason} onChangeText={setFaceReason} />
+            <Button icon="camera-retake" kind="outline" label={t('attendance.face.retake')} onPress={retakeFace} />
+            <Button icon="content-save" label={t('attendance.face.saveAnyway')} disabled={!faceReason.trim()} onPress={saveDespiteFace} />
+          </>
+        )}
+      </Sheet>
+
       <CameraCapture
         visible={!!capture}
+        faceGuide={!!faceModel && !!capture && capture.kind !== 'checkInAll' && !ABSENCE.includes(capture.status)}
         title={capture?.kind === 'checkInAll' ? t('attendance.checkInAll', { count: capture.employeeIds.length }) : t('attendance.photoRequired')}
         onCaptured={(p) => void onCaptured(p)}
         onCancel={() => setCapture(null)}

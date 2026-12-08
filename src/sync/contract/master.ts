@@ -12,7 +12,13 @@ const geojson = z
   .nullish()
   .transform((v) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v)));
 
-export const estateSchema = z.object({ id, code: z.string().min(1), name: z.string().min(1) });
+export const estateSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  /** Verifikasi wajah absensi di estate ini (modul wajah ERP); kosong = mati. */
+  face_mode: z.enum(['off', 'flag']).nullish(),
+});
 
 export const afdelingSchema = z.object({
   id,
@@ -65,6 +71,8 @@ export const employeeSchema = z.object({
   role: z.string().nullish(),
   /** Tipe karyawan ERP — penentu tarif panen (harvest_rate.employee_type). */
   employee_type: z.string().nullish(),
+  /** Persetujuan biometrik aktif (syarat pendaftaran wajah); kosong = modul wajah tidak terpasang. */
+  face_consent: z.boolean().nullish(),
 });
 
 export const gangSchema = z.object({
@@ -322,6 +330,23 @@ export const openFindingSchema = z.object({
   lng: z.number().nullish(),
 });
 
+/** Versi model pengenal wajah dan ambang skornya (master Model Pengenal Wajah ERP). */
+export const faceModelSchema = z.object({
+  id,
+  code: z.string().min(1),
+  embedding_size: z.int().positive(),
+  threshold: z.number().gt(0).lt(1),
+  margin: z.number().min(0).lt(1),
+});
+
+/** Data wajah acuan pekerja yang disetujui HR estate (1–5 pose). */
+export const faceTemplateSchema = z.object({
+  id,
+  employee_id: id,
+  model_version: z.string().min(1),
+  embeddings: z.array(z.array(z.number()).min(1)).min(1).max(5),
+});
+
 export const masterSchemas = {
   estate: estateSchema,
   afdeling: afdelingSchema,
@@ -342,6 +367,8 @@ export const masterSchemas = {
   open_finding: openFindingSchema,
   pest_disease: pestDiseaseSchema,
   maintenance_work_type: maintenanceWorkTypeSchema,
+  face_model: faceModelSchema,
+  face_template: faceTemplateSchema,
 } as const;
 
 export type MasterEntityName = keyof typeof masterSchemas;

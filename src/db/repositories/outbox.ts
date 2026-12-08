@@ -57,6 +57,8 @@ export const TX_PUSH_ORDER: readonly TransactionType[] = [
   // Seperti di server: permintaan material sebelum konfirmasi terimanya.
   'material_request',
   'material_receipt',
+  // Seperti di server: pendaftaran wajah tidak bergantung transaksi lain.
+  'face_enrollment',
   'daily_report',
   'approval_decision',
 ];

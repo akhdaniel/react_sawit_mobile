@@ -19,7 +19,10 @@ export interface RuleResult {
 
 const EST_KG_TOLERANCE = 0.5;
 /** Penanda inspeksi yang hanya informasi (tidak masuk antrean asisten), sama dengan server. */
-export const INFO_FLAGS = new Set(['major_finding', 'low_score', 'self_inspection', 'outside_block']);
+/** Hasil wajah absensi (cermin xerpium_sawit_mobile_face FACE_FLAGS): penanda info, absen tidak menunggu asisten. */
+const FACE_FLAGS = { no_match: 'face_no_match', liveness_failed: 'face_liveness_failed', no_template: 'face_not_enrolled' } as const;
+const FACE_ENROLL_ROLES: readonly string[] = ['mandor_panen', 'mandor_rawat', 'asisten'];
+export const INFO_FLAGS = new Set(['major_finding', 'low_score', 'self_inspection', 'outside_block', ...Object.values(FACE_FLAGS)]);
 const FOLLOWUP_ROLES = ['mandor_panen', 'mandor_rawat', 'asisten', 'inspektur'];
 
 type InspectionTemplate = { id: number; inspection_type: string; pass_score_pct: number; allowed_roles: string[] };
@@ -110,6 +113,21 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
         return { ok: false, reason: 'not_checked_in', flags };
       }
       if (p.outside_afdeling) flags.push('outside_afdeling');
+      // Cermin xerpium_sawit_mobile_face: hasil wajah hanya penanda info.
+      if (p.type === 'check_in' && p.face_status && p.face_status in FACE_FLAGS) flags.push(FACE_FLAGS[p.face_status as keyof typeof FACE_FLAGS]);
+      return { ok: true, flags };
+    }
+    case 'face_enrollment': {
+      // Cermin xerpium_sawit_mobile_face _rule_face_enrollment.
+      const p = item.payload;
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.some((r) => FACE_ENROLL_ROLES.includes(r))) return { ok: false, reason: 'forbidden_role', flags };
+      const emp = store.listMaster<MasterRecord<'employee'>>('employee').find((e) => e.id === p.employee_id);
+      if (!emp) return { ok: false, reason: 'unknown_employee', flags };
+      if (!emp.face_consent) return { ok: false, reason: 'no_biometric_consent', flags };
+      const model = store.listMaster<MasterRecord<'face_model'>>('face_model').find((m) => m.code === p.model_version);
+      if (!model) return { ok: false, reason: 'unknown_face_model', flags };
+      if (p.embeddings.some((e) => e.values.length !== model.embedding_size)) return { ok: false, reason: 'invalid_face_embedding', flags };
       return { ok: true, flags };
     }
     case 'assignment': {
@@ -504,5 +522,7 @@ export function summarize(item: TxItem): string {
       return `Persetujuan pelacakan v${item.payload.version}: ${item.payload.accepted ? 'setuju' : 'menolak'}`;
     case 'track_batch':
       return `Jejak ${item.payload.points.length} titik${item.payload.spb_uuid ? ' (SPB)' : ''}`;
+    case 'face_enrollment':
+      return `Pendaftaran wajah pekerja #${item.payload.employee_id} (${item.payload.embeddings.length} pose)`;
   }
 }

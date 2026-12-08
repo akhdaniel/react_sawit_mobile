@@ -9,6 +9,8 @@ export const estate = sqliteTable('estate', {
   id: integer('id').primaryKey(),
   code: text('code').notNull(),
   name: text('name').notNull(),
+  /** Verifikasi wajah absensi: 'flag' = periksa wajah saat absen (penanda); null/'off' = mati. */
+  faceMode: text('face_mode', { enum: ['off', 'flag'] }),
 });
 
 export const afdeling = sqliteTable(
@@ -74,6 +76,8 @@ export const employee = sqliteTable(
     role: text('role'),
     /** Tipe karyawan ERP, penentu tarif panen. */
     employeeType: text('employee_type'),
+    /** Persetujuan biometrik aktif di ERP (syarat pendaftaran wajah). */
+    faceConsent: integer('face_consent', { mode: 'boolean' }),
   },
   (t) => [index('employee_gang_idx').on(t.gangId), index('employee_nik_idx').on(t.nik), index('employee_nfc_idx').on(t.nfcUid)],
 );
@@ -309,6 +313,27 @@ export const syncCursor = sqliteTable(
 );
 
 /** Tabel master yang disinkron lewat GET /master, dikunci dengan nama entitas di kontrak API. */
+/** Versi model pengenal wajah dan ambang skornya. */
+export const faceModel = sqliteTable('face_model', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  embeddingSize: integer('embedding_size').notNull(),
+  threshold: real('threshold').notNull(),
+  margin: real('margin').notNull(),
+});
+
+/** Data wajah acuan pekerja (disetujui HR estate). */
+export const faceTemplate = sqliteTable(
+  'face_template',
+  {
+    id: integer('id').primaryKey(),
+    employeeId: integer('employee_id').notNull(),
+    modelVersion: text('model_version').notNull(),
+    embeddings: text('embeddings', { mode: 'json' }).$type<number[][]>().notNull(),
+  },
+  (t) => [index('face_template_employee_idx').on(t.employeeId)],
+);
+
 export const masterTables = {
   estate,
   afdeling,
@@ -329,6 +354,8 @@ export const masterTables = {
   open_finding: openFinding,
   pest_disease: pestDisease,
   maintenance_work_type: maintenanceWorkType,
+  face_model: faceModel,
+  face_template: faceTemplate,
 } as const;
 
 export type MasterEntity = keyof typeof masterTables;

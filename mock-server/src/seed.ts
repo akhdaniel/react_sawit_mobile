@@ -365,6 +365,8 @@ export function buildSeed(today = jakartaDate()): { master: SeedMaster; users: S
       open_finding,
       pest_disease,
       maintenance_work_type,
+      face_model: [],
+      face_template: [],
     },
     users,
   };

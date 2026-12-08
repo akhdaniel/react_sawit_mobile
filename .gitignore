@@ -44,3 +44,6 @@ yarn-error.*
 modules/*/android/build/
 modules/*/android/.gradle/
 modules/*/android/.cxx/
+
+# Model wajah diunduh lewat scripts/fetch-face-model.sh
+modules/*/android/src/main/assets/*.onnx

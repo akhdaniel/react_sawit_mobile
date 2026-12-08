@@ -33,6 +33,10 @@ export const txMetaSchema = z.object({
 });
 export type TxMeta = z.infer<typeof txMetaSchema>;
 
+/** Hasil verifikasi wajah absensi (sama dengan pilihan Hasil Wajah ERP). */
+export const FACE_STATUSES = ['match', 'no_match', 'no_template', 'liveness_failed', 'skipped'] as const;
+export type FaceStatus = (typeof FACE_STATUSES)[number];
+
 export const attendancePayloadSchema = z
   .object({
     work_date: isoDate,
@@ -43,6 +47,12 @@ export const attendancePayloadSchema = z
     late_reason: z.string().nullable(),
     photo_id: uuid.nullable(),
     outside_afdeling: z.boolean(),
+    /** Hasil verifikasi wajah di HP (mode Penanda); kosong = tidak diperiksa. */
+    face_status: z.enum(FACE_STATUSES).nullable().optional(),
+    face_score: z.number().nullable().optional(),
+    face_model_version: z.string().nullable().optional(),
+    liveness_passed: z.boolean().nullable().optional(),
+    face_override_reason: z.string().nullable().optional(),
   })
   .refine((p) => p.att_status !== 'terlambat' || !!p.late_reason?.trim(), {
     message: 'alasan terlambat wajib diisi',
@@ -338,6 +348,15 @@ export const trackBatchPayloadSchema = z
   })
   .refine((p) => p.points.every((pt, i) => i === 0 || pt.t >= p.points[i - 1]!.t), { message: 'titik harus urut waktu', path: ['points'] });
 
+/** Pendaftaran wajah pekerja: data wajah dihitung di HP, disetujui HR estate di ERP. */
+export const faceEnrollmentPayloadSchema = z.object({
+  employee_id: id,
+  model_version: z.string().min(1),
+  embeddings: z.array(z.object({ values: z.array(z.number()).min(1) })).min(1).max(5),
+  quality: z.number().nonnegative().nullable(),
+  photo_ids: z.array(uuid).min(1),
+});
+
 export const txPayloadSchemas = {
   attendance: attendancePayloadSchema,
   assignment: assignmentPayloadSchema,
@@ -356,6 +375,7 @@ export const txPayloadSchemas = {
   material_receipt: materialReceiptPayloadSchema,
   tracking_consent: trackingConsentPayloadSchema,
   track_batch: trackBatchPayloadSchema,
+  face_enrollment: faceEnrollmentPayloadSchema,
 } as const;
 
 export type TxTypeName = keyof typeof txPayloadSchemas;
@@ -383,6 +403,7 @@ export const txItemSchema = z.discriminatedUnion('type', [
   itemOf('material_receipt'),
   itemOf('tracking_consent'),
   itemOf('track_batch'),
+  itemOf('face_enrollment'),
 ]);
 export type TxItem = z.infer<typeof txItemSchema>;
 
