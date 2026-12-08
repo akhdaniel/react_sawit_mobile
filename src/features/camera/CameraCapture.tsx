@@ -12,7 +12,8 @@ import { Button } from '@/components/Button';
 import { CenterMessage } from '@/components/CenterMessage';
 import { Icon } from '@/components/Icon';
 import { Txt } from '@/components/Txt';
-import type { LiveGuide } from '@/features/face/live-guide';
+import { faceHint, type LiveGuide } from '@/features/face/live-guide';
+import { livenessPassed } from '@/features/face/liveness';
 import { useFaceGuide } from '@/features/face/useFaceGuide';
 import { t } from '@/i18n/id';
 import { processPhoto, type ProcessedPhoto } from '@/lib/photo';
@@ -21,6 +22,8 @@ import { colors, spacing, touch } from '@/theme';
 
 export interface CapturedPhoto extends ProcessedPhoto {
   id: string;
+  /** Hasil cek wajah hidup saat memotret (kamera dengan ``liveness``); null/undefined = tidak diperiksa. */
+  liveness?: boolean | null;
 }
 
 export function CameraCapture({
@@ -29,6 +32,7 @@ export function CameraCapture({
   onCaptured,
   onCancel,
   faceGuide = false,
+  liveness = false,
 }: {
   visible: boolean;
   title: string;
@@ -36,10 +40,12 @@ export function CameraCapture({
   onCancel: () => void;
   /** Tampilkan kotak wajah dan petunjuk langsung (pendaftaran dan verifikasi wajah). */
   faceGuide?: boolean;
+  /** Minta tantangan menoleh kiri-kanan (cek wajah hidup) sebelum memotret. */
+  liveness?: boolean;
 }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
-      {visible && <CameraBody title={title} onCaptured={onCaptured} onCancel={onCancel} faceGuide={faceGuide} />}
+      {visible && <CameraBody title={title} onCaptured={onCaptured} onCancel={onCancel} faceGuide={faceGuide} liveness={liveness && faceGuide} />}
     </Modal>
   );
 }
@@ -49,11 +55,13 @@ function CameraBody({
   onCaptured,
   onCancel,
   faceGuide,
+  liveness,
 }: {
   title: string;
   onCaptured: (p: CapturedPhoto) => void;
   onCancel: () => void;
   faceGuide: boolean;
+  liveness: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const permission = useCameraPermission();
@@ -72,7 +80,8 @@ function CameraBody({
   const busy = capturing || processing;
   const cameraRef = useRef<CameraRef>(null);
   const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
-  const guide = useFaceGuide(cameraRef, faceGuide && ready && !busy);
+  const { guide, liveness: live } = useFaceGuide(cameraRef, faceGuide && ready && !busy, liveness);
+  const faceReady = live ? live.step === 'passed' : guide?.state === 'ok';
 
   if (!permission.hasPermission) {
     return (
@@ -97,6 +106,8 @@ function CameraBody({
   const shoot = async () => {
     if (!ready || busy) return;
     setError(null);
+    // Hasil cek wajah hidup dinilai saat rana ditekan (hasil lolos hanya berlaku beberapa detik).
+    const livenessResult = live ? livenessPassed(live, Date.now()) : null;
     let rawPath: string;
     setCapturing(true);
     try {
@@ -111,7 +122,7 @@ function CameraBody({
     try {
       const id = randomUUID();
       const processed = await processPhoto(rawPath, id, expoPhotoIO);
-      onCaptured({ id, ...processed });
+      onCaptured({ id, ...processed, liveness: livenessResult });
     } catch (e) {
       setError(t('camera.failed', { message: e instanceof Error ? e.message : String(e) }));
     } finally {
@@ -164,8 +175,8 @@ function CameraBody({
       {faceGuide && guide?.box && <FaceBox guide={guide} viewSize={viewSize} />}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}>
         {faceGuide && ready && !busy && (
-          <Txt style={[styles.processing, guide?.state === 'ok' && { color: colors.success }]}>
-            {t(`camera.face.${guide?.state ?? 'no_face'}`)}
+          <Txt style={[styles.processing, faceReady && { color: colors.success }]}>
+            {faceHint(guide, live)}
           </Txt>
         )}
         {(processing || !ready) && <Txt style={styles.processing}>{processing ? t('camera.processing') : t('camera.starting')}</Txt>}
@@ -177,7 +188,7 @@ function CameraBody({
           onPress={() => void shoot()}
           style={({ pressed }) => [
             styles.shutter,
-            faceGuide && guide?.state === 'ok' && { borderColor: colors.success },
+            faceGuide && faceReady && { borderColor: colors.success },
             (pressed || busy || !ready) && { opacity: 0.5 },
           ]}
         >

@@ -15,6 +15,7 @@ describe('liveGuide', () => {
     const g = liveGuide(snap([face()]));
     expect(g.state).toBe('ok');
     expect(g.box).toEqual({ x: 160 / 480, y: 200 / 640, width: 160 / 480, height: 190 / 640 });
+    expect(g.yaw).toBe(3);
   });
 
   it('memberi petunjuk sesuai masalah utama', () => {

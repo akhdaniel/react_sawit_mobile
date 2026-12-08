@@ -128,6 +128,13 @@ export const id = {
     time_skew: 'Jam HP berbeda {minutes} menit dari waktu server.',
   },
   camera: {
+    live: {
+      front: 'Minta pekerja hadap depan',
+      turn_first: 'Minta pekerja menoleh ke kiri atau kanan',
+      turn_second: 'Sekarang menoleh ke sisi lainnya',
+      back_front: 'Kembali hadap depan',
+      passed: '✓ Wajah hidup — tekan tombol foto',
+    },
     face: {
       no_face: 'Arahkan kamera ke wajah pekerja',
       multiple: 'Hanya satu wajah dalam bingkai',
@@ -155,7 +162,8 @@ export const id = {
       scanDone: '{count} pekerja diabsen lewat pindai wajah. Sisanya absen per pekerja.',
       enrollHint: 'Verifikasi wajah aktif di estate ini',
       matched: 'Wajah cocok ({score})',
-      title: { no_match: 'Wajah tidak cocok', no_template: 'Wajah belum terdaftar' },
+      title: { no_match: 'Wajah tidak cocok', no_template: 'Wajah belum terdaftar', liveness_failed: 'Cek wajah hidup belum dilakukan' },
+      livenessHint: 'Wajah cocok (skor {score}), tetapi pekerja belum menoleh kiri-kanan sebelum difoto. Foto ulang dan ikuti petunjuk di layar, atau simpan dengan alasan; absen ditandai Gagal Cek Hidup.',
       noMatchHint: 'Wajah di foto tidak cocok dengan data wajah pekerja ini (skor {score}). Foto ulang, atau simpan dengan alasan; absen tetap tercatat dan ditandai untuk asisten.',
       noTemplateHint: 'Pekerja ini belum punya data wajah yang disetujui HR. Simpan dengan alasan, lalu daftarkan wajahnya lewat Daftar wajah pekerja.',
       reasons: 'Belum terdaftar|Masker/helm|Wajah luka|Cahaya kurang|Lainnya',

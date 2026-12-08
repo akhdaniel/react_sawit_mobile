@@ -22,6 +22,7 @@ import { expoPhotoIO } from '@/lib/photo.expo';
 import { colors, spacing, touch } from '@/theme';
 
 import XsmFace from '../../../modules/xsm-face';
+import { faceHint } from './live-guide';
 import { pickedCheck, scanDecision } from './scan';
 import { useFaceGuide } from './useFaceGuide';
 import type { FaceCheck } from './verify';
@@ -93,7 +94,10 @@ function ScanBody({
   const names = useMemo(() => new Map(workers.map((w) => [w.id, w.name])), [workers]);
   const remaining = workers.filter((w) => !done.includes(w.id));
   const scannable = remaining.filter((w) => templates.has(w.id));
-  const guide = useFaceGuide(cameraRef, ready && !busy && !pick && scannable.length > 0);
+  const { guide, liveness, resetLiveness } = useFaceGuide(cameraRef, ready && !busy && !pick && scannable.length > 0, true);
+  // Foto otomatis hanya setelah pekerja di depan kamera lolos tantangan menoleh dan kembali hadap depan.
+  // Hasil lolos yang kedaluwarsa diulang sendiri oleh snapshot berikutnya.
+  const faceReady = guide?.state === 'ok' && liveness?.step === 'passed';
 
   const save = async (employeeId: number, photo: CapturedPhoto, check: FaceCheck, reason: string | null) => {
     if (await onMatched(employeeId, photo, check, reason)) {
@@ -117,7 +121,7 @@ function ScanBody({
       const decision = scanDecision(analysis, templates, scannable.map((w) => w.id), rule, model.code);
       if (decision.kind === 'match') {
         keep = true;
-        await save(decision.employeeId, photo, decision.check, null);
+        await save(decision.employeeId, photo, { ...decision.check, livenessPassed: true }, null);
       } else if (decision.kind === 'ambiguous') {
         keep = true;
         setPick({ photo, options: decision.options });
@@ -131,6 +135,8 @@ function ScanBody({
     } finally {
       // Foto yang tidak dipakai untuk absen langsung dihapus.
       if (photo && !keep) expoPhotoIO.remove(photo.localUri);
+      // Pekerja berikutnya (atau foto ulang) harus menoleh lagi.
+      resetLiveness();
       lastShot.current = Date.now();
       setBusy(false);
     }
@@ -138,11 +144,11 @@ function ScanBody({
 
   // Rana otomatis saat petunjuk wajah hijau.
   useEffect(() => {
-    if (guide?.state !== 'ok' || busy || pick || Date.now() - lastShot.current < COOLDOWN_MS) return;
+    if (!faceReady || busy || pick || Date.now() - lastShot.current < COOLDOWN_MS) return;
     void shoot();
     // shoot memakai state terbaru saat dipanggil; dipicu hanya oleh perubahan petunjuk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guide]);
+  }, [guide, liveness]);
 
   const choose = async (option: { employeeId: number; score: number } | null) => {
     const current = pick;
@@ -154,7 +160,7 @@ function ScanBody({
     }
     setBusy(true);
     try {
-      await save(option.employeeId, current.photo, pickedCheck(option, rule, model.code), PICK_REASON);
+      await save(option.employeeId, current.photo, { ...pickedCheck(option, rule, model.code), livenessPassed: true }, PICK_REASON);
     } finally {
       lastShot.current = Date.now();
       setBusy(false);
@@ -181,7 +187,7 @@ function ScanBody({
     );
   }
 
-  const hint = busy ? t('faceScan.checking') : scannable.length === 0 ? t('faceScan.allDone') : t(`camera.face.${guide?.state ?? 'no_face'}`);
+  const hint = busy ? t('faceScan.checking') : scannable.length === 0 ? t('faceScan.allDone') : faceHint(guide, liveness);
 
   return (
     <View style={styles.root}>
@@ -221,7 +227,7 @@ function ScanBody({
             </View>
           </>
         ) : (
-          <Txt style={[styles.light, guide?.state === 'ok' && !busy && { color: colors.success }]}>{hint}</Txt>
+          <Txt style={[styles.light, faceReady && !busy && { color: colors.success }]}>{hint}</Txt>
         )}
         <Txt style={styles.light}>
           {t('faceScan.progress', { done: done.length, left: scannable.length, unregistered: remaining.length - scannable.length })}

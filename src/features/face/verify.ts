@@ -12,6 +12,8 @@ export interface FaceCheck {
   score: number | null;
   modelVersion: string;
   issues: FaceIssue[];
+  /** Hasil cek wajah hidup saat memotret; null = tidak diperiksa. */
+  livenessPassed?: boolean | null;
 }
 
 /** Hasil wajah dari analisis foto terhadap data wajah acuan satu pekerja (1:1). */
@@ -30,8 +32,13 @@ export function faceColumns(check: FaceCheck | null, overrideReason: string | nu
     faceStatus: check.status,
     faceScore: check.score,
     faceModelVersion: check.modelVersion,
-    // Cek wajah hidup belum diterapkan (tahap H5).
-    livenessPassed: null,
+    livenessPassed: check.livenessPassed ?? null,
     faceOverrideReason: check.status === 'match' ? null : overrideReason?.trim() || null,
   };
+}
+
+/** Wajah cocok tetapi tantangan menoleh tidak dilakukan/gagal: dicatat sebagai Gagal Cek Hidup. */
+export function withLiveness(check: FaceCheck, passed: boolean | null): FaceCheck {
+  const marked = { ...check, livenessPassed: passed };
+  return passed === false && check.status === 'match' ? { ...marked, status: 'liveness_failed' } : marked;
 }

@@ -36,7 +36,7 @@ import { useGangSelection } from '@/features/attendance/useGang';
 import { useSession } from '@/features/auth/session-store';
 import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCapture';
 import { FaceScan } from '@/features/face/FaceScan';
-import { faceCheck, faceColumns, type FaceCheck } from '@/features/face/verify';
+import { faceCheck, faceColumns, withLiveness, type FaceCheck } from '@/features/face/verify';
 import { NfcCardButton } from '@/features/nfc/NfcCardButton';
 import { stopMandorRecording } from '@/features/tracking/recorder';
 import { t } from '@/i18n/id';
@@ -181,7 +181,10 @@ export default function AttendanceScreen() {
     try {
       const analysis = await XsmFace.analyze(photo.localUri, true);
       const templates = faceTemplatesFor(db, [employeeId], faceModel.code).get(employeeId);
-      check = faceCheck(analysis, templates, { threshold: faceModel.threshold, margin: faceModel.margin }, faceModel.code);
+      check = withLiveness(
+        faceCheck(analysis, templates, { threshold: faceModel.threshold, margin: faceModel.margin }, faceModel.code),
+        photo.liveness ?? null,
+      );
     } catch {
       // Gagal memproses di HP bukan kesalahan pekerja: absen tetap tersimpan, tercatat tidak diperiksa.
       check = { status: 'skipped', score: null, modelVersion: faceModel.code, issues: [] };
@@ -427,13 +430,19 @@ export default function AttendanceScreen() {
       </Sheet>
 
       {/* Wajah tidak cocok / belum terdaftar: mandor memilih foto ulang atau tetap menyimpan dengan alasan. */}
-      <Sheet visible={!!faceReview} title={faceReview ? t(`attendance.face.title.${faceReview.check.status === 'no_template' ? 'no_template' : 'no_match'}`) : ''} onClose={retakeFace}>
+      <Sheet
+        visible={!!faceReview}
+        title={faceReview ? t(`attendance.face.title.${faceReview.check.status === 'no_template' || faceReview.check.status === 'liveness_failed' ? faceReview.check.status : 'no_match'}`) : ''}
+        onClose={retakeFace}
+      >
         {faceReview && (
           <>
             <Txt>
               {faceReview.check.status === 'no_template'
                 ? t('attendance.face.noTemplateHint')
-                : t('attendance.face.noMatchHint', { score: faceReview.check.score === null ? '-' : faceReview.check.score.toFixed(2) })}
+                : t(faceReview.check.status === 'liveness_failed' ? 'attendance.face.livenessHint' : 'attendance.face.noMatchHint', {
+                    score: faceReview.check.score === null ? '-' : faceReview.check.score.toFixed(2),
+                  })}
             </Txt>
             {faceReview.check.issues.length > 0 && (
               <Txt>{faceReview.check.issues.map((i) => t(`faceTrial.issue.${i}`)).join(', ')}</Txt>
@@ -470,6 +479,7 @@ export default function AttendanceScreen() {
       <CameraCapture
         visible={!!capture && capture.kind !== 'scanAll'}
         faceGuide={!!faceModel && !!capture && capture.kind !== 'checkInAll' && !ABSENCE.includes(capture.status)}
+        liveness
         title={capture?.kind === 'checkInAll' ? t('attendance.checkInAll', { count: capture.employeeIds.length }) : t('attendance.photoRequired')}
         onCaptured={(p) => void onCaptured(p)}
         onCancel={() => setCapture(null)}

@@ -1,4 +1,4 @@
-import { faceCheck, faceColumns } from '@/features/face/verify';
+import { faceCheck, faceColumns, withLiveness } from '@/features/face/verify';
 import type { FaceAnalysis, FaceInfo } from '../../../../modules/xsm-face';
 
 const RULE = { threshold: 0.5, margin: 0.05 };
@@ -37,5 +37,23 @@ describe('faceColumns', () => {
     const miss = faceCheck(analysis([0, 1, 0]), [[1, 0, 0]], RULE, 'm1');
     expect(faceColumns(miss, ' Masker/helm ')).toMatchObject({ faceStatus: 'no_match', faceOverrideReason: 'Masker/helm', livenessPassed: null });
     expect(faceColumns(null, 'x')).toEqual({});
+  });
+});
+
+describe('withLiveness', () => {
+  it('cocok tanpa menoleh menjadi Gagal Cek Hidup; skor tetap dicatat', () => {
+    const match = faceCheck(analysis([1, 0, 0]), [[1, 0, 0]], RULE, 'm1');
+    const failed = withLiveness(match, false);
+    expect(failed).toMatchObject({ status: 'liveness_failed', livenessPassed: false });
+    expect(failed.score).toBeCloseTo(1);
+    expect(faceColumns(failed, 'Pekerja sakit leher')).toMatchObject({ faceStatus: 'liveness_failed', livenessPassed: false, faceOverrideReason: 'Pekerja sakit leher' });
+  });
+
+  it('lolos atau tidak diperiksa tidak mengubah hasil', () => {
+    const match = faceCheck(analysis([1, 0, 0]), [[1, 0, 0]], RULE, 'm1');
+    expect(withLiveness(match, true)).toMatchObject({ status: 'match', livenessPassed: true });
+    expect(withLiveness(match, null).status).toBe('match');
+    const miss = faceCheck(analysis([0, 1, 0]), [[1, 0, 0]], RULE, 'm1');
+    expect(withLiveness(miss, false).status).toBe('no_match');
   });
 });
