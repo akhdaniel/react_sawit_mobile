@@ -35,6 +35,7 @@ import { checkIn, checkOut, correctCheckIn, type AttendanceResult } from '@/feat
 import { useGangSelection } from '@/features/attendance/useGang';
 import { useSession } from '@/features/auth/session-store';
 import { CameraCapture, type CapturedPhoto } from '@/features/camera/CameraCapture';
+import { FaceScan } from '@/features/face/FaceScan';
 import { faceCheck, faceColumns, type FaceCheck } from '@/features/face/verify';
 import { NfcCardButton } from '@/features/nfc/NfcCardButton';
 import { stopMandorRecording } from '@/features/tracking/recorder';
@@ -51,6 +52,8 @@ type Employee = typeof employee.$inferSelect;
 /** Pekerjaan yang menunggu foto dari kamera. */
 type PendingCapture =
   | { kind: 'checkInAll'; employeeIds: number[]; status: AttStatus; lateReason: string | null }
+  /** Absen semua dengan pindai wajah per pekerja (estate dengan verifikasi wajah). */
+  | { kind: 'scanAll'; employeeIds: number[]; status: AttStatus; lateReason: string | null }
   | { kind: 'checkInOne'; employeeId: number; status: AttStatus; lateReason: string | null }
   | { kind: 'correct'; original: AttendanceRow; status: AttStatus; lateReason: string | null };
 
@@ -150,7 +153,7 @@ export default function AttendanceScreen() {
     setBusy(true);
     try {
       const ctx = await services.txContext();
-      if (job.kind === 'checkInAll') {
+      if (job.kind === 'checkInAll' || job.kind === 'scanAll') {
         showResult(checkIn(db, ctx, { workDate, gangId: selected.id, photo, entries: job.employeeIds.map((employeeId) => ({ employeeId, attStatus: job.status, lateReason: job.lateReason })) }));
       } else if (job.kind === 'checkInOne') {
         showResult(checkIn(db, ctx, { workDate, gangId: selected.id, photo, entries: [{ employeeId: job.employeeId, attStatus: job.status, lateReason: job.lateReason, face }] }), note);
@@ -167,6 +170,7 @@ export default function AttendanceScreen() {
     setCapture(null);
     if (!job || !selected) return;
     // Verifikasi wajah hanya untuk absen hadir per pekerja; absen semua (foto grup) diganti mode pindai (H4).
+    if (job.kind === 'scanAll') return;
     const employeeId = job.kind === 'checkInOne' ? job.employeeId : job.kind === 'correct' ? job.original.employeeId : null;
     if (employeeId === null || !faceModel || !XsmFace || ABSENCE.includes(job.status)) {
       await save(job, photo);
@@ -192,6 +196,28 @@ export default function AttendanceScreen() {
     setFaceReason('');
     setFaceReview({ job, photo, check });
   };
+
+  /** Pindai wajah: simpan absen satu pekerja yang dikenali. */
+  const saveScanned = async (employeeId: number, photo: CapturedPhoto, check: FaceCheck, reason: string | null): Promise<boolean> => {
+    const job = capture;
+    if (!selected || job?.kind !== 'scanAll') return false;
+    const r = checkIn(db, await services.txContext(), {
+      workDate,
+      gangId: selected.id,
+      photo,
+      entries: [{ employeeId, attStatus: job.status, lateReason: job.lateReason, face: faceColumns(check, reason) }],
+    });
+    if (!r.ok) {
+      expoPhotoIO.remove(photo.localUri);
+      Alert.alert(t('attendance.title'), issueText(db, r.issues));
+    }
+    return r.ok;
+  };
+
+  const scanTemplates = useMemo(
+    () => (faceModel && capture?.kind === 'scanAll' ? faceTemplatesFor(db, capture.employeeIds, faceModel.code) : new Map<number, number[][]>()),
+    [db, faceModel, capture],
+  );
 
   const retakeFace = () => {
     const review = faceReview;
@@ -265,10 +291,10 @@ export default function AttendanceScreen() {
             </View>
             <Button
               icon="camera-account"
-              label={t('attendance.checkInAll', { count: notYet.length })}
+              label={t(faceModel ? 'attendance.face.scanAll' : 'attendance.checkInAll', { count: notYet.length })}
               disabled={notYet.length === 0}
               busy={busy}
-              onPress={() => proceed({ kind: 'checkInAll', employeeIds: notYet.map((w) => w.id), status: defaultStatus() })}
+              onPress={() => proceed({ kind: faceModel ? 'scanAll' : 'checkInAll', employeeIds: notYet.map((w) => w.id), status: defaultStatus() })}
             />
             <Button
               kind="outline"
@@ -424,8 +450,25 @@ export default function AttendanceScreen() {
         )}
       </Sheet>
 
+      {faceModel && (
+        <FaceScan
+          visible={capture?.kind === 'scanAll'}
+          workers={capture?.kind === 'scanAll' ? workers.filter((w) => capture.employeeIds.includes(w.id)).map((w) => ({ id: w.id, name: w.name })) : []}
+          templates={scanTemplates}
+          model={faceModel}
+          onMatched={saveScanned}
+          onClose={(scanned) => {
+            setCapture(null);
+            if (scanned > 0) {
+              setToast(t('attendance.face.scanDone', { count: scanned }));
+              setTimeout(() => setToast(null), 5000);
+            }
+          }}
+        />
+      )}
+
       <CameraCapture
-        visible={!!capture}
+        visible={!!capture && capture.kind !== 'scanAll'}
         faceGuide={!!faceModel && !!capture && capture.kind !== 'checkInAll' && !ABSENCE.includes(capture.status)}
         title={capture?.kind === 'checkInAll' ? t('attendance.checkInAll', { count: capture.employeeIds.length }) : t('attendance.photoRequired')}
         onCaptured={(p) => void onCaptured(p)}

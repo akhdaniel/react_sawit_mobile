@@ -151,6 +151,8 @@ export const id = {
   attendance: {
     face: {
       enroll: 'Daftar wajah pekerja',
+      scanAll: 'Pindai wajah semua ({count})',
+      scanDone: '{count} pekerja diabsen lewat pindai wajah. Sisanya absen per pekerja.',
       enrollHint: 'Verifikasi wajah aktif di estate ini',
       matched: 'Wajah cocok ({score})',
       title: { no_match: 'Wajah tidak cocok', no_template: 'Wajah belum terdaftar' },
@@ -1072,6 +1074,17 @@ export const id = {
     syncOld: 'Sinkron ke server lama',
     switchLogin: 'Pindah server & login ulang',
     switchConfirm: 'Keluar dari server lama dan pindah ke {url}? Anda perlu login ulang dan membuat PIN baru.',
+  },
+  faceScan: {
+    title: 'Pindai Wajah',
+    checking: 'Mencocokkan wajah…',
+    matched: '✓ {name} ({score})',
+    unknown: 'Wajah tidak dikenali. Coba lagi, atau absen per pekerja setelah selesai.',
+    pick: 'Wajah mirip dua pekerja. Siapa yang difoto?',
+    none: 'Bukan keduanya',
+    allDone: 'Semua pekerja terdaftar sudah dipindai',
+    progress: 'Terabsen {done} · Sisa {left} · Belum terdaftar {unregistered}',
+    finish: 'Selesai',
   },
   faceEnroll: {
     title: 'Daftar Wajah',
