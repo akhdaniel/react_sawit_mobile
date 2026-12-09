@@ -1,5 +1,3 @@
-// This file is required for Expo/React Native SQLite migrations - https://orm.drizzle.team/quick-sqlite/expo
-
 import journal from './meta/_journal.json';
 import m0000 from './0000_init.sql';
 import m0001 from './0001_append_only_guards.sql';
@@ -35,6 +33,12 @@ import m0030 from './0030_tracking.sql';
 import m0031 from './0031_append_only_guards_v9.sql';
 import m0032 from './0032_track_end_reason.sql';
 import m0033 from './0033_append_only_guards_v10.sql';
+import m0034 from './0034_pest_disease.sql';
+import m0035 from './0035_maintenance_trees.sql';
+import m0036 from './0036_append_only_guards_v11.sql';
+import m0037 from './0037_maintenance_work_type.sql';
+import m0038 from './0038_face_verification.sql';
+import m0039 from './0039_append_only_guards_v12.sql';
 
   export default {
     journal,
@@ -72,7 +76,13 @@ m0029,
 m0030,
 m0031,
 m0032,
-m0033
+m0033,
+m0034,
+m0035,
+m0036,
+m0037,
+m0038,
+m0039
     }
   }
   

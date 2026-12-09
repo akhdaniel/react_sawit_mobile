@@ -14,6 +14,7 @@ import {
   type AttendanceRow,
   type AttStatus,
   type CheckInEntry,
+  type FaceColumns,
   type NewAttendance,
 } from '@/db/repositories/attendance';
 import type { NewPhoto } from '@/db/repositories/photos';
@@ -37,7 +38,7 @@ export function isOutsideAfdeling(db: AppDatabase, gangId: number, ctx: TxContex
   return isInsideGeojson(ctx.fix.lat, ctx.fix.lng, row?.polygon ?? null) === false;
 }
 
-function photoRow(p: CapturedPhoto, ctx: TxContext): NewPhoto {
+export function photoRow(p: CapturedPhoto, ctx: TxContext): NewPhoto {
   return {
     id: p.id,
     localUri: p.localUri,
@@ -68,6 +69,7 @@ export function checkIn(
     attStatus: e.attStatus,
     lateReason: e.attStatus === 'terlambat' ? (e.lateReason?.trim() ?? null) : null,
     outsideAfdeling: outside,
+    ...e.face,
   }));
   saveAttendance(db, rows, args.photo ? photoRow(args.photo, ctx) : undefined);
   return { ok: true, count: rows.length, outside, noLocation: !ctx.fix };
@@ -98,6 +100,7 @@ export function correctCheckIn(
   attStatus: AttStatus,
   lateReason: string | null,
   photo?: CapturedPhoto,
+  face?: FaceColumns,
 ): AttendanceResult {
   const code = validateCorrection(db, original, attStatus, lateReason);
   if (code) return { ok: false, issues: [{ employeeId: original.employeeId, code }] };
@@ -114,6 +117,7 @@ export function correctCheckIn(
         attStatus,
         lateReason: attStatus === 'terlambat' ? lateReason : null,
         outsideAfdeling: outside,
+        ...face,
       },
     ],
     photo ? photoRow(photo, ctx) : undefined,

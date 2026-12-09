@@ -3,15 +3,18 @@
  * akses galeri. Hasil diproses: kompres ≤ 300 KB, simpan privat, hash SHA-256.
  */
 import { randomUUID } from 'expo-crypto';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Camera, CommonResolutions, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
+import { Camera, CommonResolutions, useCameraDevice, useCameraPermission, usePhotoOutput, type CameraRef } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
 import { CenterMessage } from '@/components/CenterMessage';
 import { Icon } from '@/components/Icon';
 import { Txt } from '@/components/Txt';
+import { faceHint, type LiveGuide } from '@/features/face/live-guide';
+import { livenessPassed } from '@/features/face/liveness';
+import { useFaceGuide } from '@/features/face/useFaceGuide';
 import { t } from '@/i18n/id';
 import { processPhoto, type ProcessedPhoto } from '@/lib/photo';
 import { expoPhotoIO } from '@/lib/photo.expo';
@@ -19,6 +22,8 @@ import { colors, spacing, touch } from '@/theme';
 
 export interface CapturedPhoto extends ProcessedPhoto {
   id: string;
+  /** Hasil cek wajah hidup saat memotret (kamera dengan ``liveness``); null/undefined = tidak diperiksa. */
+  liveness?: boolean | null;
 }
 
 export function CameraCapture({
@@ -26,20 +31,38 @@ export function CameraCapture({
   title,
   onCaptured,
   onCancel,
+  faceGuide = false,
+  liveness = false,
 }: {
   visible: boolean;
   title: string;
   onCaptured: (photo: CapturedPhoto) => void;
   onCancel: () => void;
+  /** Tampilkan kotak wajah dan petunjuk langsung (pendaftaran dan verifikasi wajah). */
+  faceGuide?: boolean;
+  /** Minta tantangan menoleh kiri-kanan (cek wajah hidup) sebelum memotret. */
+  liveness?: boolean;
 }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
-      {visible && <CameraBody title={title} onCaptured={onCaptured} onCancel={onCancel} />}
+      {visible && <CameraBody title={title} onCaptured={onCaptured} onCancel={onCancel} faceGuide={faceGuide} liveness={liveness && faceGuide} />}
     </Modal>
   );
 }
 
-function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured: (p: CapturedPhoto) => void; onCancel: () => void }) {
+function CameraBody({
+  title,
+  onCaptured,
+  onCancel,
+  faceGuide,
+  liveness,
+}: {
+  title: string;
+  onCaptured: (p: CapturedPhoto) => void;
+  onCancel: () => void;
+  faceGuide: boolean;
+  liveness: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const permission = useCameraPermission();
   const [position, setPosition] = useState<'back' | 'front'>('back');
@@ -55,6 +78,10 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = capturing || processing;
+  const cameraRef = useRef<CameraRef>(null);
+  const [viewSize, setViewSize] = useState({ width: 0, height: 0 });
+  const { guide, liveness: live } = useFaceGuide(cameraRef, faceGuide && ready && !busy, liveness);
+  const faceReady = live ? live.step === 'passed' : guide?.state === 'ok';
 
   if (!permission.hasPermission) {
     return (
@@ -79,6 +106,8 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
   const shoot = async () => {
     if (!ready || busy) return;
     setError(null);
+    // Hasil cek wajah hidup dinilai saat rana ditekan (hasil lolos hanya berlaku beberapa detik).
+    const livenessResult = live ? livenessPassed(live, Date.now()) : null;
     let rawPath: string;
     setCapturing(true);
     try {
@@ -93,7 +122,7 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
     try {
       const id = randomUUID();
       const processed = await processPhoto(rawPath, id, expoPhotoIO);
-      onCaptured({ id, ...processed });
+      onCaptured({ id, ...processed, liveness: livenessResult });
     } catch (e) {
       setError(t('camera.failed', { message: e instanceof Error ? e.message : String(e) }));
     } finally {
@@ -104,11 +133,13 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
   return (
     <View style={styles.root}>
       <Camera
+        ref={cameraRef}
         style={StyleSheet.absoluteFill}
         device={device}
         isActive={!processing}
         outputs={outputs}
         resizeMode="cover"
+        onLayout={(e) => setViewSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onStarted={() => setReady(true)}
         onStopped={() => setReady(false)}
         onError={(e) => {
@@ -141,7 +172,13 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
           <Txt style={{ color: colors.onDanger, fontWeight: '700' }}>{error}</Txt>
         </View>
       )}
+      {faceGuide && guide?.box && <FaceBox guide={guide} viewSize={viewSize} />}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}>
+        {faceGuide && ready && !busy && (
+          <Txt style={[styles.processing, faceReady && { color: colors.success }]}>
+            {faceHint(guide, live)}
+          </Txt>
+        )}
         {(processing || !ready) && <Txt style={styles.processing}>{processing ? t('camera.processing') : t('camera.starting')}</Txt>}
         <Pressable
           accessibilityRole="button"
@@ -149,12 +186,37 @@ function CameraBody({ title, onCaptured, onCancel }: { title: string; onCaptured
           accessibilityState={{ disabled: !ready || busy, busy }}
           disabled={!ready || busy}
           onPress={() => void shoot()}
-          style={({ pressed }) => [styles.shutter, (pressed || busy || !ready) && { opacity: 0.5 }]}
+          style={({ pressed }) => [
+            styles.shutter,
+            faceGuide && faceReady && { borderColor: colors.success },
+            (pressed || busy || !ready) && { opacity: 0.5 },
+          ]}
         >
           <View style={styles.shutterInner} />
         </Pressable>
       </View>
     </View>
+  );
+}
+
+/** Kotak wajah dari snapshot preview; snapshot = isi tampilan preview, jadi cukup diskalakan ke ukuran tampilan. */
+function FaceBox({ guide, viewSize }: { guide: LiveGuide; viewSize: { width: number; height: number } }) {
+  if (!guide.box || viewSize.width === 0) return null;
+  const ok = guide.state === 'ok';
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.faceBox,
+        {
+          left: guide.box.x * viewSize.width,
+          top: guide.box.y * viewSize.height,
+          width: guide.box.width * viewSize.width,
+          height: guide.box.height * viewSize.height,
+          borderColor: ok ? colors.success : colors.warning,
+        },
+      ]}
+    />
   );
 }
 
@@ -168,6 +230,7 @@ const styles = StyleSheet.create({
   error: { margin: spacing.md, padding: spacing.md, borderRadius: 12, backgroundColor: colors.danger },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: spacing.md, paddingTop: spacing.md, backgroundColor: 'rgba(0,0,0,0.35)' },
   processing: { color: colors.onPrimary, fontWeight: '700' },
+  faceBox: { position: 'absolute', borderWidth: 4, borderRadius: 16 },
   shutter: { width: SHUTTER, height: SHUTTER, borderRadius: SHUTTER / 2, borderWidth: 6, borderColor: colors.onPrimary, alignItems: 'center', justifyContent: 'center' },
   shutterInner: { width: SHUTTER - 22, height: SHUTTER - 22, borderRadius: (SHUTTER - 22) / 2, backgroundColor: colors.onPrimary },
 });

@@ -1,14 +1,13 @@
 import type { MaintenanceRateLine } from '@/db/schema/master';
 
-import { findMaintenanceLine, maintenanceWage, materialDosage, workQty, workUnit } from '../calc';
+import { findMaintenanceLine, maintenanceWage, materialDosage, workQty } from '../calc';
 
 describe('kalkulasi perawatan', () => {
-  it('hasil kerja mengikuti satuan jenis perawatan ERP', () => {
+  it('hasil kerja mengikuti satuan jenis perawatan (master)', () => {
     const w = { areaHa: 1.5, treeCount: 80, hk: 0.5 };
-    expect([workUnit('semprot_gulma'), workQty('semprot_gulma', w)]).toEqual(['ha', 1.5]);
-    expect([workUnit('pruning'), workQty('pruning', w)]).toEqual(['tree', 80]);
-    expect([workUnit('perawatan_parit'), workQty('perawatan_parit', w)]).toEqual(['hk', 0.5]);
-    expect([workUnit('pengendalian_tikus'), workQty('pengendalian_tikus', w)]).toEqual(['ha', 1.5]);
+    expect(workQty('ha', w)).toBe(1.5);
+    expect(workQty('tree', w)).toBe(80);
+    expect(workQty('hk', w)).toBe(0.5);
   });
 
   it('baris tarif: kelas medan sub blok didahulukan, lalu baris tanpa kelas medan', () => {

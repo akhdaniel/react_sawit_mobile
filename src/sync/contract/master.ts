@@ -12,7 +12,13 @@ const geojson = z
   .nullish()
   .transform((v) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v)));
 
-export const estateSchema = z.object({ id, code: z.string().min(1), name: z.string().min(1) });
+export const estateSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  /** Verifikasi wajah absensi di estate ini (modul wajah ERP); kosong = mati. */
+  face_mode: z.enum(['off', 'flag']).nullish(),
+});
 
 export const afdelingSchema = z.object({
   id,
@@ -65,6 +71,8 @@ export const employeeSchema = z.object({
   role: z.string().nullish(),
   /** Tipe karyawan ERP — penentu tarif panen (harvest_rate.employee_type). */
   employee_type: z.string().nullish(),
+  /** Persetujuan biometrik aktif (syarat pendaftaran wajah); kosong = modul wajah tidak terpasang. */
+  face_consent: z.boolean().nullish(),
 });
 
 export const gangSchema = z.object({
@@ -152,55 +160,31 @@ export const fertilizationRateLineSchema = z.object({
   amount: z.number().nonnegative(),
 });
 
-/** Jenis perawatan ERP dan satuan hasil kerjanya (dasar upah). */
-export const MAINTENANCE_WORK_TYPES = [
-  'semprot_gulma',
-  'babat_gawangan',
-  'garuk_piringan',
-  'dongkel_anak_kayu',
-  'pruning',
-  'kastrasi',
-  'pengendalian_hama',
-  'pengendalian_tikus',
-  'pengendalian_penyakit',
-  'perawatan_parit',
-  'lainnya',
-] as const;
-export type MaintenanceWorkType = (typeof MAINTENANCE_WORK_TYPES)[number];
-export const WORK_TYPE_UNITS: Readonly<Record<MaintenanceWorkType, 'ha' | 'tree' | 'hk'>> = {
-  semprot_gulma: 'ha',
-  babat_gawangan: 'ha',
-  garuk_piringan: 'tree',
-  dongkel_anak_kayu: 'ha',
-  pruning: 'tree',
-  kastrasi: 'tree',
-  pengendalian_hama: 'ha',
-  pengendalian_tikus: 'ha',
-  pengendalian_penyakit: 'tree',
-  perawatan_parit: 'hk',
-  lainnya: 'hk',
-};
+/** Satuan hasil kerja perawatan (dasar upah) dan pemakaian material, cermin master Jenis Perawatan ERP. */
+export const WORK_UNITS = ['ha', 'tree', 'hk'] as const;
+export type WorkUnit = (typeof WORK_UNITS)[number];
+export const MATERIAL_USAGES = ['required', 'optional', 'none'] as const;
+export type MaterialUsage = (typeof MATERIAL_USAGES)[number];
+
 /**
- * Pemakaian material per jenis perawatan, cermin ERP: wajib untuk pekerjaan kimia/umpan (material keluar
- * gudang saat verifikasi), tanpa material untuk pekerjaan manual, opsional untuk Lainnya.
+ * Master Jenis Perawatan ERP. Tiket dan tarif merujuk jenis lewat `code`; satuan menentukan dasar upah, pemakaian
+ * material: wajib (bahan kimia/umpan keluar gudang), opsional, atau tanpa material (pekerjaan manual).
+ * `allows_trees`: tiket boleh merinci pokok yang diperlakukan (pengendalian hama/penyakit).
  */
-export const WORK_TYPE_MATERIALS: Readonly<Record<MaintenanceWorkType, 'required' | 'optional' | 'none'>> = {
-  semprot_gulma: 'required',
-  babat_gawangan: 'none',
-  garuk_piringan: 'none',
-  dongkel_anak_kayu: 'none',
-  pruning: 'none',
-  kastrasi: 'none',
-  pengendalian_hama: 'required',
-  pengendalian_tikus: 'required',
-  pengendalian_penyakit: 'optional',
-  perawatan_parit: 'none',
-  lainnya: 'optional',
-};
+export const maintenanceWorkTypeSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  work_unit: z.enum(WORK_UNITS),
+  material_usage: z.enum(MATERIAL_USAGES),
+  allows_trees: z.boolean(),
+  sequence: z.int(),
+});
 
 /** Baris tarif perawatan ERP: per jenis perawatan, kelas medan kosong = semua. */
 export const maintenanceRateLineSchema = z.object({
-  work_type: z.enum(MAINTENANCE_WORK_TYPES),
+  /** Kode master Jenis Perawatan. */
+  work_type: z.string().min(1),
   terrain_class_id: id.nullish(),
   amount: z.number().nonnegative(),
 });
@@ -306,6 +290,24 @@ export const inspectionItemSchema = z.object({
   required: z.boolean(),
 });
 
+export const PEST_DISEASE_KINDS = ['pest', 'disease'] as const;
+export type PestDiseaseKind = (typeof PEST_DISEASE_KINDS)[number];
+/** Kategori temuan yang punya jenis hama/penyakit (master), cermin ERP. */
+export const ORGANISM_KIND_BY_CATEGORY: Readonly<Record<string, PestDiseaseKind>> = { hama: 'pest', penyakit: 'disease' };
+
+/** Master Hama & Penyakit ERP (pilihan jenis di temuan hama/penyakit). */
+export const pestDiseaseSchema = z.object({
+  id,
+  code: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(PEST_DISEASE_KINDS),
+  census_group: z.string().nullish(),
+  sequence: z.int(),
+});
+
+/** Hasil pencocokan pokok temuan di ERP (Pelacakan Pohon): tertaut, tidak terdaftar, atau sudah mati/diganti. */
+export const TREE_LINKS = ['linked', 'not_found', 'not_living'] as const;
+
 /** Temuan terbuka/ditindaklanjuti ERP (semua afdeling; HP menyaring ke afdeling pengguna). */
 export const openFindingSchema = z.object({
   id,
@@ -317,12 +319,32 @@ export const openFindingSchema = z.object({
   description: z.string(),
   row_no: z.int().nonnegative().nullish(),
   tree_no: z.int().nonnegative().nullish(),
+  organism_id: id.nullish(),
+  palm_tree_qr: z.string().nullish(),
+  tree_link: z.enum(TREE_LINKS).nullish(),
   due_date: z.iso.date().nullish(),
   pic_employee_id: id.nullish(),
   state: z.enum(['open', 'in_progress']),
   /** Lokasi temuan untuk peta HP; kosong = tanpa koordinat. */
   lat: z.number().nullish(),
   lng: z.number().nullish(),
+});
+
+/** Versi model pengenal wajah dan ambang skornya (master Model Pengenal Wajah ERP). */
+export const faceModelSchema = z.object({
+  id,
+  code: z.string().min(1),
+  embedding_size: z.int().positive(),
+  threshold: z.number().gt(0).lt(1),
+  margin: z.number().min(0).lt(1),
+});
+
+/** Data wajah acuan pekerja yang disetujui HR estate (1–5 pose). */
+export const faceTemplateSchema = z.object({
+  id,
+  employee_id: id,
+  model_version: z.string().min(1),
+  embeddings: z.array(z.array(z.number()).min(1)).min(1).max(5),
 });
 
 export const masterSchemas = {
@@ -343,6 +365,10 @@ export const masterSchemas = {
   inspection_template: inspectionTemplateSchema,
   inspection_item: inspectionItemSchema,
   open_finding: openFindingSchema,
+  pest_disease: pestDiseaseSchema,
+  maintenance_work_type: maintenanceWorkTypeSchema,
+  face_model: faceModelSchema,
+  face_template: faceTemplateSchema,
 } as const;
 
 export type MasterEntityName = keyof typeof masterSchemas;

@@ -239,6 +239,48 @@
       "when": 1796185726043,
       "tag": "0033_append_only_guards_v10",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796369170600,
+      "tag": "0034_pest_disease",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796371506848,
+      "tag": "0035_maintenance_trees",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796371508347,
+      "tag": "0036_append_only_guards_v11",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796376089045,
+      "tag": "0037_maintenance_work_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796683680472,
+      "tag": "0038_face_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1796683686788,
+      "tag": "0039_append_only_guards_v12",
+      "breakpoints": true
     }
   ]
 }

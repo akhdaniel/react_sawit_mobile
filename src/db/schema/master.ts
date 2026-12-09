@@ -9,6 +9,8 @@ export const estate = sqliteTable('estate', {
   id: integer('id').primaryKey(),
   code: text('code').notNull(),
   name: text('name').notNull(),
+  /** Verifikasi wajah absensi: 'flag' = periksa wajah saat absen (penanda); null/'off' = mati. */
+  faceMode: text('face_mode', { enum: ['off', 'flag'] }),
 });
 
 export const afdeling = sqliteTable(
@@ -74,6 +76,8 @@ export const employee = sqliteTable(
     role: text('role'),
     /** Tipe karyawan ERP, penentu tarif panen. */
     employeeType: text('employee_type'),
+    /** Persetujuan biometrik aktif di ERP (syarat pendaftaran wajah). */
+    faceConsent: integer('face_consent', { mode: 'boolean' }),
   },
   (t) => [index('employee_gang_idx').on(t.gangId), index('employee_nik_idx').on(t.nik), index('employee_nfc_idx').on(t.nfcUid)],
 );
@@ -250,6 +254,9 @@ export const openFinding = sqliteTable(
     description: text('description').notNull(),
     rowNo: integer('row_no'),
     treeNo: integer('tree_no'),
+    organismId: integer('organism_id'),
+    palmTreeQr: text('palm_tree_qr'),
+    treeLink: text('tree_link', { enum: ['linked', 'not_found', 'not_living'] }),
     dueDate: text('due_date'),
     picEmployeeId: integer('pic_employee_id'),
     state: text('state', { enum: ['open', 'in_progress'] }).notNull(),
@@ -258,6 +265,27 @@ export const openFinding = sqliteTable(
   },
   (t) => [index('open_finding_blok_idx').on(t.blokId), index('open_finding_mobile_uuid_idx').on(t.mobileUuid)],
 );
+
+/** Master Hama & Penyakit (pilihan jenis untuk temuan hama/penyakit). */
+export const pestDisease = sqliteTable('pest_disease', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: ['pest', 'disease'] }).notNull(),
+  censusGroup: text('census_group'),
+  sequence: integer('sequence').notNull(),
+});
+
+/** Master Jenis Perawatan (satuan upah, pemakaian material, boleh merinci pokok); tiket merujuk `code`. */
+export const maintenanceWorkType = sqliteTable('maintenance_work_type', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  workUnit: text('work_unit', { enum: ['ha', 'tree', 'hk'] }).notNull(),
+  materialUsage: text('material_usage', { enum: ['required', 'optional', 'none'] }).notNull(),
+  allowsTrees: integer('allows_trees', { mode: 'boolean' }).notNull(),
+  sequence: integer('sequence').notNull(),
+});
 
 export const workPlan = sqliteTable(
   'work_plan',
@@ -285,6 +313,27 @@ export const syncCursor = sqliteTable(
 );
 
 /** Tabel master yang disinkron lewat GET /master, dikunci dengan nama entitas di kontrak API. */
+/** Versi model pengenal wajah dan ambang skornya. */
+export const faceModel = sqliteTable('face_model', {
+  id: integer('id').primaryKey(),
+  code: text('code').notNull(),
+  embeddingSize: integer('embedding_size').notNull(),
+  threshold: real('threshold').notNull(),
+  margin: real('margin').notNull(),
+});
+
+/** Data wajah acuan pekerja (disetujui HR estate). */
+export const faceTemplate = sqliteTable(
+  'face_template',
+  {
+    id: integer('id').primaryKey(),
+    employeeId: integer('employee_id').notNull(),
+    modelVersion: text('model_version').notNull(),
+    embeddings: text('embeddings', { mode: 'json' }).$type<number[][]>().notNull(),
+  },
+  (t) => [index('face_template_employee_idx').on(t.employeeId)],
+);
+
 export const masterTables = {
   estate,
   afdeling,
@@ -303,6 +352,10 @@ export const masterTables = {
   inspection_template: inspectionTemplate,
   inspection_item: inspectionItem,
   open_finding: openFinding,
+  pest_disease: pestDisease,
+  maintenance_work_type: maintenanceWorkType,
+  face_model: faceModel,
+  face_template: faceTemplate,
 } as const;
 
 export type MasterEntity = keyof typeof masterTables;

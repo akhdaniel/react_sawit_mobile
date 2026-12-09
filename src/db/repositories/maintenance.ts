@@ -7,21 +7,35 @@
  *   butuh luas), karena ERP tidak bisa memverifikasi tiket seperti itu.
  * - Nomor tiket dibuat ERP saat posting; koreksi = tiket baru dengan correction_of.
  */
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 
 import type { DosageStatus } from '../../features/fertilization/calc';
 import { findRate } from '../../features/harvest/calc';
-import { findMaintenanceLine, maintenanceWage, materialDosage, workQty, workUnit } from '../../features/maintenance/calc';
-import { WORK_TYPE_MATERIALS, type MaintenanceWorkType } from '../../sync/contract/master';
-import { afdeling, block, employee, gang, harvestRate, maintenanceTicket, product, subBlok, type MaintenanceMaterial } from '../schema';
+import { findMaintenanceLine, maintenanceWage, materialDosage, workQty } from '../../features/maintenance/calc';
+import type { WorkUnit } from '../../sync/contract/master';
+import {
+  afdeling,
+  block,
+  employee,
+  gang,
+  harvestRate,
+  maintenanceTicket,
+  maintenanceWorkType,
+  product,
+  subBlok,
+  type MaintenanceMaterial,
+  type MaintenanceTree,
+} from '../schema';
 import type { AppDatabase } from '../types';
 import { presentEmployeeIds } from './attendance';
 
 export type MaintenanceTicketRow = typeof maintenanceTicket.$inferSelect;
 export type NewMaintenanceTicket = typeof maintenanceTicket.$inferInsert;
+export type MaintenanceWorkTypeRow = typeof maintenanceWorkType.$inferSelect;
 
 export type MaintenanceErrorCode =
   | 'unknown_block'
+  | 'unknown_work_type'
   | 'sub_blok_required'
   | 'sub_blok_mismatch'
   | 'gang_not_rawat'
@@ -36,6 +50,9 @@ export type MaintenanceErrorCode =
   | 'invalid_qty'
   | 'area_required_for_dosage'
   | 'over_dose'
+  | 'trees_not_allowed'
+  | 'invalid_tree'
+  | 'duplicate_tree'
   | 'correction_target_invalid';
 
 export interface MaintenanceInput {
@@ -44,14 +61,31 @@ export interface MaintenanceInput {
   subBlokId: number | null;
   gangId: number;
   workerEmployeeId: number;
-  workType: MaintenanceWorkType;
+  /** Kode master Jenis Perawatan. */
+  workType: string;
   areaHa: number;
   treeCount: number;
   hk: number;
   weather: MaintenanceTicketRow['weather'];
   notes: string | null;
   materials: MaintenanceMaterial[];
+  /** Pokok yang diperlakukan (jenis pengendalian saja); kosong = tidak dirinci. */
+  trees?: MaintenanceTree[];
   correctionOf?: string | null;
+}
+
+/** Jenis perawatan aktif dari master ERP, urut seperti di ERP. */
+export function listWorkTypes(db: AppDatabase): MaintenanceWorkTypeRow[] {
+  return db.select().from(maintenanceWorkType).orderBy(asc(maintenanceWorkType.sequence), asc(maintenanceWorkType.name)).all();
+}
+
+export function findWorkType(db: AppDatabase, code: string): MaintenanceWorkTypeRow | null {
+  return db.select().from(maintenanceWorkType).where(eq(maintenanceWorkType.code, code)).get() ?? null;
+}
+
+/** Nama jenis perawatan per kode; jenis yang tidak (lagi) ada di master tampil dengan kodenya. */
+export function workTypeNames(db: AppDatabase): Map<string, string> {
+  return new Map(db.select({ code: maintenanceWorkType.code, name: maintenanceWorkType.name }).from(maintenanceWorkType).all().map((w) => [w.code, w.name]));
 }
 
 /** Material perawatan yang bisa dipilih: produk master non-pupuk (pupuk lewat tiket pemupukan). */
@@ -79,7 +113,8 @@ export interface MaterialCheck {
 }
 
 export interface MaintenanceEstimate {
-  unit: 'ha' | 'tree' | 'hk';
+  /** null = jenis perawatan belum ada di master HP. */
+  unit: WorkUnit | null;
   workQty: number;
   /** Batas luas/pokok dari blok; null = tidak dibatasi. */
   areaLimit: number | null;
@@ -131,9 +166,10 @@ export function maintenanceEstimate(
     ? findRate(db.select().from(harvestRate).all(), { workDate: input.workDate, estateId: b?.estateId ?? null, employeeType })
     : null;
   const line = rate ? findMaintenanceLine(rate.maintenanceLines ?? [], input.workType, terrainClassId) : null;
-  const qty = workQty(input.workType, input);
+  const unit = findWorkType(db, input.workType)?.workUnit ?? null;
+  const qty = unit ? workQty(unit, input) : 0;
   return {
-    unit: workUnit(input.workType),
+    unit,
     workQty: qty,
     areaLimit: b?.ha || null,
     treeLimit: b?.treeCount || null,
@@ -157,11 +193,13 @@ export function validateMaintenance(db: AppDatabase, input: MaintenanceInput): M
   if (!g || g.gangType !== 'rawat') issues.push('gang_not_rawat');
   if (!presentEmployeeIds(db, input.workDate).has(input.workerEmployeeId)) issues.push('worker_not_present');
 
-  if (!(workQty(input.workType, input) > 0)) issues.push('invalid_work_qty');
+  const wt = findWorkType(db, input.workType);
+  if (!wt) issues.push('unknown_work_type');
+  else if (!(workQty(wt.workUnit, input) > 0)) issues.push('invalid_work_qty');
   if (b?.ha && Math.round(input.areaHa * 100) > Math.round(b.ha * 100)) issues.push('area_exceeds_block');
   if (b?.treeCount && input.treeCount > b.treeCount) issues.push('tree_count_exceeds_block');
 
-  const usage = WORK_TYPE_MATERIALS[input.workType];
+  const usage = wt?.materialUsage;
   if (usage === 'required' && input.materials.length === 0) issues.push('material_required');
   if (usage === 'none' && input.materials.length > 0) issues.push('material_not_allowed');
   const ids = input.materials.map((m) => m.product_id);
@@ -174,6 +212,12 @@ export function validateMaintenance(db: AppDatabase, input: MaintenanceInput): M
     else if (p.dosagePerHa && !(input.areaHa > 0)) issues.push('area_required_for_dosage');
     else if (materialDosage(p.dosagePerHa, m.qty, input.areaHa).status === 'over') issues.push('over_dose');
   }
+
+  const trees = input.trees ?? [];
+  if (trees.length && wt && !wt.allowsTrees) issues.push('trees_not_allowed');
+  const keys = trees.map((x) => (x.palm_tree_qr ?? '').trim().toUpperCase() || (x.finding_ref ?? '').trim());
+  if (keys.some((k) => !k)) issues.push('invalid_tree');
+  if (new Set(keys).size !== keys.length) issues.push('duplicate_tree');
 
   if (input.correctionOf && !canCorrectMaintenance(db, input.correctionOf)) issues.push('correction_target_invalid');
   return [...new Set(issues)];
@@ -216,6 +260,7 @@ export function createMaintenanceTicket(
       weather: input.weather,
       notes: input.notes?.trim() || null,
       materials: input.materials,
+      trees: (input.trees ?? []).map((x) => ({ palm_tree_qr: x.palm_tree_qr?.trim().toUpperCase() || null, finding_ref: x.finding_ref || null })),
     })
     .run();
   return common.mobileUuid;
@@ -225,6 +270,8 @@ export interface MaintenanceView extends MaintenanceTicketRow {
   blockCode: string;
   subBlokCode: string | null;
   workerName: string;
+  /** Nama dari master Jenis Perawatan; kodenya bila tidak ada di master. */
+  workTypeName: string;
 }
 
 export function maintenanceViews(db: AppDatabase, workDate: string): MaintenanceView[] {
@@ -244,8 +291,10 @@ function decorate(db: AppDatabase, rows: MaintenanceTicketRow[]): MaintenanceVie
     db.select().from(subBlok).where(inArray(subBlok.id, rows.map((r) => r.subBlokId).filter((x): x is number => x != null))).all(),
   );
   const emps = byId(db.select().from(employee).where(inArray(employee.id, rows.map((r) => r.workerEmployeeId))).all());
+  const typeNames = workTypeNames(db);
   return rows.map((r) => ({
     ...r,
+    workTypeName: typeNames.get(r.workType) ?? r.workType,
     blockCode: blocks.get(r.blockId)?.code ?? `#${r.blockId}`,
     subBlokCode: r.subBlokId != null ? (subs.get(r.subBlokId)?.code ?? `#${r.subBlokId}`) : null,
     workerName: emps.get(r.workerEmployeeId)?.name ?? `#${r.workerEmployeeId}`,

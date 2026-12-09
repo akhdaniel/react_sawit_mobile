@@ -15,6 +15,7 @@ import { useSecurity } from '@/features/security/security-store';
 import { useTrustedTime } from '@/features/security/useRiskWarnings';
 import { ServerSheet } from '@/features/server/ServerSheet';
 import { t } from '@/i18n/id';
+import { appConfig } from '@/lib/config';
 import { isCompromised } from '@/lib/guard';
 import { nfcEnabled, nfcSupported } from '@/lib/nfc';
 import { useServices } from '@/lib/services';
@@ -118,6 +119,9 @@ export default function AccountScreen() {
 
       <Card>
         <ListRow icon="printer" label={t('account.printer')} onPress={() => router.push('/printer')} />
+        {appConfig.faceTrial && (
+          <ListRow icon="face-recognition" tone="accent" label={t('faceTrial.entry')} onPress={() => router.push('/face-trial')} />
+        )}
         <ListRow
           icon="nfc-variant"
           tone={nfc === 'ready' ? 'success' : 'accent'}

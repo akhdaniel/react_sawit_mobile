@@ -22,13 +22,13 @@ import {
   type MaintenanceVerificationRow,
   type VerificationRow,
 } from '@/db/repositories/verification';
+import { workTypeNames } from '@/db/repositories/maintenance';
 import { useSession } from '@/features/auth/session-store';
 import { useVerifyLabel } from '@/features/entry/StageContinue';
 import { continueQueued } from '@/features/harvest/stage';
 import { useRefresh } from '@/features/sync/useRefresh';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
-import type { MaintenanceWorkType } from '@/sync/contract';
 import { colors, spacing } from '@/theme';
 
 const bunches = (r: VerificationRow) => r.ripe + r.unripe + r.rotten;
@@ -67,11 +67,11 @@ function fertilizationRows(r: FertilizationVerificationRow): [string, string][] 
   ];
 }
 
-function maintenanceRows(r: MaintenanceVerificationRow): [string, string][] {
+function maintenanceRows(r: MaintenanceVerificationRow, workTypeName: string): [string, string][] {
   return [
     [t('verification.stage'), r.stage ?? '—'],
     [t('fertilization.block'), r.subBlokName ? `${r.blockCode} / ${r.subBlokName}` : r.blockCode],
-    [t('maintenance.workType'), t(`maintenance.workTypes.${r.workType as MaintenanceWorkType}`)],
+    [t('maintenance.workType'), workTypeName],
     [t('maintenance.areaHa'), String(r.areaHa)],
     [t('maintenance.trees'), String(r.treeCount)],
     [t('maintenance.hk'), String(r.hk)],
@@ -85,6 +85,8 @@ export default function VerificationScreen() {
   const refresh = useRefresh();
   const services = useServices();
   const { db } = services;
+  const typeNames = useTableQuery(['maintenance_work_type'], () => workTypeNames(db));
+  const typeName = (code: string) => typeNames.get(code) ?? code;
   // Lanjutkan dihitung per user: HP yang dipakai bergantian mandor dan kerani tetap menampilkan antrean kerani.
   const userId = useSession((s) => s.user?.id ?? 0);
   const userKey = `user:${userId}`;
@@ -123,7 +125,7 @@ export default function VerificationScreen() {
       ? harvestRows(open.row)
       : open.type === 'fertilization_ticket'
         ? fertilizationRows(open.row)
-        : maintenanceRows(open.row);
+        : maintenanceRows(open.row, typeName(open.row.workType));
   const title = !open
     ? ''
     : `${open.row.name} · ${open.type === 'harvest_ticket' ? open.row.harvesterName : open.row.workerName}`;
@@ -183,7 +185,7 @@ export default function VerificationScreen() {
                 icon="sprout"
                 tone="accent"
                 label={`${i.name} · ${i.workerName}`}
-                description={`${i.workDate} · ${t('fertilization.block')} ${i.blockCode} · ${t(`maintenance.workTypes.${i.workType as MaintenanceWorkType}`)} · ${i.stage ?? ''}`}
+                description={`${i.workDate} · ${t('fertilization.block')} ${i.blockCode} · ${typeName(i.workType)} · ${i.stage ?? ''}`}
                 last={n === maintenance.length - 1}
                 onPress={() => setOpen({ type: 'maintenance_ticket', row: i })}
               />

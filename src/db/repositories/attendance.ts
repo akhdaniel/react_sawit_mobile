@@ -118,10 +118,16 @@ export class AttendanceError extends Error {
   }
 }
 
+/** Kolom hasil verifikasi wajah pada transaksi absensi (kosong = tidak diperiksa). */
+export type FaceColumns = Partial<
+  Pick<typeof attendance.$inferInsert, 'faceStatus' | 'faceScore' | 'faceModelVersion' | 'livenessPassed' | 'faceOverrideReason'>
+>;
+
 export interface CheckInEntry {
   employeeId: number;
   attStatus: AttStatus;
   lateReason?: string | null;
+  face?: FaceColumns;
 }
 
 export function validateCheckIns(db: AppDatabase, workDate: string, gangId: number, entries: CheckInEntry[]): AttendanceIssue[] {

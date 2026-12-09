@@ -4,7 +4,7 @@
  */
 import { computeScore, lineError, SCORE_TOLERANCE, taksasiValid, type CalcItem } from '../../src/features/inspection/calc';
 import { isInsideGeojson } from '../../src/lib/geo';
-import { FINDING_CATEGORIES, WORK_TYPE_MATERIALS, WORK_TYPE_UNITS, type TxItem } from '../../src/sync/contract';
+import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, type MasterRecord, type TxItem } from '../../src/sync/contract';
 import type { Store } from './store';
 
 type Block = { id: number; afdeling_id: number; bjr_kg: number; ha: number };
@@ -19,7 +19,10 @@ export interface RuleResult {
 
 const EST_KG_TOLERANCE = 0.5;
 /** Penanda inspeksi yang hanya informasi (tidak masuk antrean asisten), sama dengan server. */
-export const INFO_FLAGS = new Set(['major_finding', 'low_score', 'self_inspection', 'outside_block']);
+/** Hasil wajah absensi (cermin xerpium_sawit_mobile_face FACE_FLAGS): penanda info, absen tidak menunggu asisten. */
+const FACE_FLAGS = { no_match: 'face_no_match', liveness_failed: 'face_liveness_failed', no_template: 'face_not_enrolled' } as const;
+const FACE_ENROLL_ROLES: readonly string[] = ['mandor_panen', 'mandor_rawat', 'asisten'];
+export const INFO_FLAGS = new Set(['major_finding', 'low_score', 'self_inspection', 'outside_block', ...Object.values(FACE_FLAGS)]);
 const FOLLOWUP_ROLES = ['mandor_panen', 'mandor_rawat', 'asisten', 'inspektur'];
 
 type InspectionTemplate = { id: number; inspection_type: string; pass_score_pct: number; allowed_roles: string[] };
@@ -110,6 +113,21 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
         return { ok: false, reason: 'not_checked_in', flags };
       }
       if (p.outside_afdeling) flags.push('outside_afdeling');
+      // Cermin xerpium_sawit_mobile_face: hasil wajah hanya penanda info.
+      if (p.type === 'check_in' && p.face_status && p.face_status in FACE_FLAGS) flags.push(FACE_FLAGS[p.face_status as keyof typeof FACE_FLAGS]);
+      return { ok: true, flags };
+    }
+    case 'face_enrollment': {
+      // Cermin xerpium_sawit_mobile_face _rule_face_enrollment.
+      const p = item.payload;
+      const user = store.users.find((u) => u.id === userId);
+      if (!user?.roles.some((r) => FACE_ENROLL_ROLES.includes(r))) return { ok: false, reason: 'forbidden_role', flags };
+      const emp = store.listMaster<MasterRecord<'employee'>>('employee').find((e) => e.id === p.employee_id);
+      if (!emp) return { ok: false, reason: 'unknown_employee', flags };
+      if (!emp.face_consent) return { ok: false, reason: 'no_biometric_consent', flags };
+      const model = store.listMaster<MasterRecord<'face_model'>>('face_model').find((m) => m.code === p.model_version);
+      if (!model) return { ok: false, reason: 'unknown_face_model', flags };
+      if (p.embeddings.some((e) => e.values.length !== model.embedding_size)) return { ok: false, reason: 'invalid_face_embedding', flags };
       return { ok: true, flags };
     }
     case 'assignment': {
@@ -132,6 +150,8 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
         if (sub.block_id !== p.block_id) return { ok: false, reason: 'sub_blok_block_mismatch', flags };
       }
       if (!checkedIn(store, p.harvester_employee_id, p.work_date)) return { ok: false, reason: 'no_check_in', flags };
+      // Cermin ERP: BJR blok kosong tetap diterima (estimasi 0), ditandai untuk asisten.
+      if (!block.bjr_kg) flags.push('blok_without_bjr');
       const expected = (p.ripe + p.unripe + p.rotten) * block.bjr_kg;
       if (Math.abs(expected - p.est_kg) > EST_KG_TOLERANCE) return { ok: false, reason: 'est_kg_mismatch', flags };
       if (!item.meta.correction_of) {
@@ -226,15 +246,24 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       if (g.gang_type !== 'rawat') return { ok: false, reason: 'gang_not_rawat', flags };
       if (!exists(store, 'employee', p.worker_employee_id)) return { ok: false, reason: 'unknown_employee', flags };
       if (!checkedIn(store, p.worker_employee_id, p.work_date)) return { ok: false, reason: 'no_check_in', flags };
-      const qty = { ha: p.area_ha, tree: p.tree_count, hk: p.hk }[WORK_TYPE_UNITS[p.work_type]];
+      // Cermin ERP: jenis perawatan dari master (jenis arsip tidak ada di master).
+      const wt = store.listMaster<MasterRecord<'maintenance_work_type'>>('maintenance_work_type').find((w) => w.code === p.work_type);
+      if (!wt) return { ok: false, reason: 'unknown_work_type', flags };
+      const qty = { ha: p.area_ha, tree: p.tree_count, hk: p.hk }[wt.work_unit];
       if (!(qty > 0)) return { ok: false, reason: 'invalid_work_qty', flags };
       if (block.ha && Math.round(p.area_ha * 100) > Math.round(block.ha * 100)) return { ok: false, reason: 'area_exceeds_block', flags };
       if (block.tree_count && p.tree_count > block.tree_count) return { ok: false, reason: 'tree_count_exceeds_block', flags };
-      const usage = WORK_TYPE_MATERIALS[p.work_type];
+      const usage = wt.material_usage;
       if (usage === 'required' && p.materials.length === 0) return { ok: false, reason: 'material_required', flags };
       if (usage === 'none' && p.materials.length > 0) return { ok: false, reason: 'material_not_allowed', flags };
       const ids = p.materials.map((m) => m.product_id);
       if (new Set(ids).size !== ids.length) return { ok: false, reason: 'duplicate_material', flags };
+      // Cermin ERP: pokok hanya untuk jenis yang boleh merinci pokok; QR/temuan tidak dicocokkan di mock (ERP memberi penanda info).
+      const trees = p.trees ?? [];
+      if (trees.length && !wt.allows_trees) return { ok: false, reason: 'trees_not_allowed', flags };
+      const treeKeys = trees.map((x) => (x.palm_tree_qr ?? '').trim().toUpperCase() || (x.finding_ref ?? '').trim());
+      if (treeKeys.some((k) => !k)) return { ok: false, reason: 'invalid_tree', flags };
+      if (new Set(treeKeys).size !== treeKeys.length) return { ok: false, reason: 'duplicate_tree', flags };
       for (const m of p.materials) {
         const prod = store.getMaster<{ id: number; dosage_per_ha?: number | null }>('product', m.product_id);
         if (!prod) return { ok: false, reason: 'unknown_product', flags };
@@ -392,6 +421,11 @@ export function evaluate(store: Store, item: TxItem, userId: number): RuleResult
       for (const f of p.findings) {
         if (!(FINDING_CATEGORIES as readonly string[]).includes(f.category)) return { ok: false, reason: 'invalid_category', flags };
         if (f.item_id != null && !byId.has(f.item_id)) return { ok: false, reason: 'item_not_in_template', flags };
+        if (f.organism_id != null) {
+          const organism = store.listMaster<{ id: number; kind: string }>('pest_disease').find((o) => o.id === f.organism_id);
+          if (!organism) return { ok: false, reason: 'unknown_master_ref', flags };
+          if (ORGANISM_KIND_BY_CATEGORY[f.category] !== organism.kind) return { ok: false, reason: 'organism_category_mismatch', flags };
+        }
         if (findingTaken(store, f.finding_uuid, item.meta.correction_of)) return { ok: false, reason: 'duplicate_finding_uuid', flags };
       }
       const score = computeScore(items, p.lines, template.pass_score_pct);
@@ -488,5 +522,7 @@ export function summarize(item: TxItem): string {
       return `Persetujuan pelacakan v${item.payload.version}: ${item.payload.accepted ? 'setuju' : 'menolak'}`;
     case 'track_batch':
       return `Jejak ${item.payload.points.length} titik${item.payload.spb_uuid ? ' (SPB)' : ''}`;
+    case 'face_enrollment':
+      return `Pendaftaran wajah pekerja #${item.payload.employee_id} (${item.payload.embeddings.length} pose)`;
   }
 }

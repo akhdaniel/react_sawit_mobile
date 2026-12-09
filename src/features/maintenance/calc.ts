@@ -1,12 +1,12 @@
 /**
  * Kalkulasi tiket perawatan (murni), cermin tiket perawatan ERP:
- * - Hasil kerja = luas (Ha), pokok, atau HK sesuai satuan jenis perawatan.
+ * - Hasil kerja = luas (Ha), pokok, atau HK sesuai satuan jenis perawatan (master Jenis Perawatan).
  * - Upah = tarif perawatan jenis tsb (baris kelas medan sub blok didahulukan) × hasil kerja.
  * - Batas material = dosis standar per Ha × luas tiket. Di atas batas, ERP tidak bisa memverifikasi
  *   tiket, jadi HP menolak menyimpannya. Material berdosis butuh luas (Ha).
  */
 import type { MaintenanceRateLine } from '../../db/schema/master';
-import { WORK_TYPE_UNITS, type MaintenanceWorkType } from '../../sync/contract/master';
+import type { WorkUnit } from '../../sync/contract/master';
 
 import type { DosageStatus } from '../fertilization/calc';
 
@@ -16,17 +16,14 @@ export interface MaintenanceWork {
   hk: number;
 }
 
-export function workUnit(workType: MaintenanceWorkType): 'ha' | 'tree' | 'hk' {
-  return WORK_TYPE_UNITS[workType];
-}
-
-export function workQty(workType: MaintenanceWorkType, w: MaintenanceWork): number {
-  return { ha: w.areaHa, tree: w.treeCount, hk: w.hk }[workUnit(workType)];
+/** Hasil kerja menurut satuan jenis perawatan (master Jenis Perawatan). */
+export function workQty(unit: WorkUnit, w: MaintenanceWork): number {
+  return { ha: w.areaHa, tree: w.treeCount, hk: w.hk }[unit];
 }
 
 export function findMaintenanceLine(
   lines: readonly MaintenanceRateLine[],
-  workType: MaintenanceWorkType,
+  workType: string,
   terrainClassId: number | null,
 ): MaintenanceRateLine | null {
   const matches = lines.filter((l) => l.work_type === workType);

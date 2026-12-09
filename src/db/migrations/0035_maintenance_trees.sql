@@ -1,0 +1,1 @@
+ALTER TABLE `maintenance_ticket` ADD `trees` text DEFAULT '[]' NOT NULL;

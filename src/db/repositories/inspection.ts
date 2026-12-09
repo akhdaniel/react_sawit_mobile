@@ -24,7 +24,7 @@ import {
 } from '../../features/inspection/calc';
 import type { Role } from '../../sync/contract/api';
 import { distanceM, geojsonCenter } from '../../lib/geo';
-import { FINDING_CATEGORIES, type FindingSeverity, type InspectionType } from '../../sync/contract/master';
+import { FINDING_CATEGORIES, ORGANISM_KIND_BY_CATEGORY, type FindingSeverity, type InspectionType, type PestDiseaseKind } from '../../sync/contract/master';
 import {
   block,
   employee,
@@ -36,6 +36,7 @@ import {
   inspectionItem,
   inspectionTemplate,
   openFinding,
+  pestDisease,
   tph,
   type InspectionLine,
   type InspectionSensus,
@@ -72,6 +73,8 @@ export type InspectionErrorCode =
   | 'sensus_required'
   | 'no_check_in'
   | 'invalid_category'
+  | 'unknown_organism'
+  | 'organism_category_mismatch'
   | 'invalid_finding'
   | 'duplicate_finding_uuid'
   | 'correction_target_invalid';
@@ -93,6 +96,7 @@ export interface FindingInput {
   rowNo: number | null;
   treeNo: number | null;
   palmTreeQr: string | null;
+  organismId: number | null;
   lat: number | null;
   lng: number | null;
   photoIds: string[];
@@ -296,6 +300,11 @@ export function validateInspection(db: AppDatabase, input: InspectionInput, user
     if (!categories.includes(f.category)) issues.push('invalid_category');
     if (!f.description.trim()) issues.push('invalid_finding');
     if (f.itemId != null && !byId.has(f.itemId)) issues.push('item_not_in_template');
+    if (f.organismId != null) {
+      const organism = db.select().from(pestDisease).where(eq(pestDisease.id, f.organismId)).get();
+      if (!organism) issues.push('unknown_organism');
+      else if (ORGANISM_KIND_BY_CATEGORY[f.category] !== organism.kind) issues.push('organism_category_mismatch');
+    }
     if (findingUuidTaken(db, f.findingUuid, input.correctionOf)) issues.push('duplicate_finding_uuid');
   }
 
@@ -361,6 +370,7 @@ export function createInspection(
           rowNo: f.rowNo,
           treeNo: f.treeNo,
           palmTreeQr: f.palmTreeQr?.trim() || null,
+          organismId: f.organismId,
           lat: f.lat,
           lng: f.lng,
           photoIds: f.photoIds,
@@ -427,6 +437,10 @@ export interface OpenFindingView {
   description: string;
   rowNo: number | null;
   treeNo: number | null;
+  /** Nama jenis hama/penyakit (master), bila ada. */
+  organism: string | null;
+  /** Pencocokan pokok di ERP (hanya temuan dari server): `not_found`/`not_living` perlu dicek ulang di lapangan. */
+  treeLink: 'linked' | 'not_found' | 'not_living' | null;
   dueDate: string | null;
   /** Status ERP; `pending` = temuan HP yang belum diterima server. */
   state: 'open' | 'in_progress' | 'pending';
@@ -467,6 +481,8 @@ export function listOpenFindings(db: AppDatabase, afdelingIds: readonly number[]
       description: f.description,
       rowNo: f.rowNo,
       treeNo: f.treeNo,
+      organism: organismName(db, f.organismId),
+      treeLink: f.treeLink,
       dueDate: f.dueDate,
       state: f.state,
       lastFollowup: null,
@@ -490,6 +506,8 @@ export function listOpenFindings(db: AppDatabase, afdelingIds: readonly number[]
         description: f.description,
         rowNo: f.rowNo,
         treeNo: f.treeNo,
+        organism: organismName(db, f.organismId),
+        treeLink: null,
         dueDate: defaultDueDate(i.workDate, f.severity),
         state: 'pending',
         lastFollowup: null,
@@ -587,4 +605,18 @@ export function createFollowup(
     for (const photoId of input.photoIds) linkPhoto(t, photoId, common.mobileUuid);
   });
   return common.mobileUuid;
+}
+
+export type PestDiseaseRow = typeof pestDisease.$inferSelect;
+
+/** Pilihan jenis hama/penyakit untuk kategori temuan (kosong bila kategori bukan hama/penyakit). */
+export function organismOptions(db: AppDatabase, category: string): PestDiseaseRow[] {
+  const kind: PestDiseaseKind | undefined = ORGANISM_KIND_BY_CATEGORY[category];
+  if (!kind) return [];
+  return db.select().from(pestDisease).where(eq(pestDisease.kind, kind)).orderBy(pestDisease.sequence, pestDisease.name).all();
+}
+
+export function organismName(db: AppDatabase, id: number | null | undefined): string | null {
+  if (id == null) return null;
+  return db.select({ name: pestDisease.name }).from(pestDisease).where(eq(pestDisease.id, id)).get()?.name ?? null;
 }

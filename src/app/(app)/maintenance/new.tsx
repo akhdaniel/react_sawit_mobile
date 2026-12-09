@@ -20,17 +20,24 @@ import { Txt } from '@/components/Txt';
 import { useTableQuery } from '@/db/provider';
 import { rawatGangs } from '@/db/repositories/fertilization';
 import { subBloksOf } from '@/db/repositories/harvest';
-import { maintenanceEstimate, maintenanceMaterials, type MaintenanceTicketRow } from '@/db/repositories/maintenance';
-import { block, maintenanceTicket, type MaintenanceMaterial } from '@/db/schema';
+import {
+  listWorkTypes,
+  maintenanceEstimate,
+  maintenanceMaterials,
+  type MaintenanceTicketRow,
+  type MaintenanceWorkTypeRow,
+} from '@/db/repositories/maintenance';
+import { block, maintenanceTicket, type MaintenanceMaterial, type MaintenanceTree } from '@/db/schema';
 import { useSession } from '@/features/auth/session-store';
 import { useRawatContinue } from '@/features/entry/StageContinue';
 import { usePresentFieldWorkers, WorkerPicker } from '@/features/entry/WorkerPicker';
 import { formatRupiah } from '@/features/harvest/calc';
 import { continueTicket } from '@/features/harvest/stage';
 import { saveMaintenanceTicket } from '@/features/maintenance/actions';
+import { TreatedTrees } from '@/features/maintenance/TreatedTrees';
 import { t } from '@/i18n/id';
 import { useServices } from '@/lib/services';
-import { MAINTENANCE_WORK_TYPES, WEATHERS, WORK_TYPE_MATERIALS, type MaintenanceWorkType } from '@/sync/contract';
+import { WEATHERS } from '@/sync/contract';
 import { colors, radius, spacing } from '@/theme';
 
 type Weather = NonNullable<MaintenanceTicketRow['weather']>;
@@ -53,16 +60,19 @@ export default function NewMaintenanceTicketScreen() {
     afdelingIds.length ? db.select().from(block).where(inArray(block.afdelingId, afdelingIds)).orderBy(asc(block.code)).all() : [],
   );
   const products = useTableQuery(['product'], () => maintenanceMaterials(db));
+  const workTypes = useTableQuery(['maintenance_work_type'], () => listWorkTypes(db));
 
   const [gangId, setGangId] = useState<number | null>(original?.gangId ?? null);
   const [blockId, setBlockId] = useState<number | null>(original?.blockId ?? null);
   const [subBlokId, setSubBlokId] = useState<number | null>(original?.subBlokId ?? null);
-  const [workType, setWorkType] = useState<MaintenanceWorkType>((original?.workType as MaintenanceWorkType) ?? 'semprot_gulma');
+  const [workType, setWorkType] = useState<string | null>(original?.workType ?? null);
   const [workerId, setWorkerId] = useState<number | null>(original?.workerEmployeeId ?? null);
   const [areaHa, setAreaHa] = useState(original?.areaHa ?? 0);
   const [trees, setTrees] = useState(original?.treeCount ?? 0);
-  const [hk, setHk] = useState(original?.hk ?? 1);
+  // HK per tiket hanya 1 atau 0,5 (sama dengan ERP); total HK harian > 1 diperiksa asisten di ERP.
+  const [hk, setHk] = useState(Math.min(1, Math.max(0.5, original?.hk ?? 1)));
   const [materials, setMaterials] = useState<MaintenanceMaterial[]>(original?.materials ?? []);
+  const [treated, setTreated] = useState<MaintenanceTree[]>(original?.trees ?? []);
   const [picking, setPicking] = useState(false);
   const [weather, setWeather] = useState<Weather | null>(original?.weather ?? null);
   const [notes, setNotes] = useState(original?.notes ?? '');
@@ -74,11 +84,15 @@ export default function NewMaintenanceTicketScreen() {
   const subBloks = useTableQuery(['sub_blok', String(effBlockId)], () => (effBlockId ? subBloksOf(db, effBlockId) : []));
   const effSubBlokId = subBloks.some((x) => x.id === subBlokId) ? subBlokId : subBloks.length === 1 ? subBloks[0]!.id : null;
 
+  // Jenis perawatan dari master ERP; bawaan = jenis pertama (urutan ERP).
+  const theType = workTypes.find((w) => w.code === workType) ?? (workType ? null : (workTypes[0] ?? null));
+  const effWorkType = theType?.code ?? workType ?? '';
+
   const workers = usePresentFieldWorkers(workDate, effGangId, original?.workerEmployeeId);
   const verifier = useRawatContinue(effGangId);
 
   // Versi master: berubah saat tarif/sub blok/karyawan/blok/produk tersinkron, memicu hitung ulang.
-  const masterRev = useTableQuery(['harvest_rate', 'sub_blok', 'employee', 'block', 'product'], () => ({}));
+  const masterRev = useTableQuery(['harvest_rate', 'sub_blok', 'employee', 'block', 'product', 'maintenance_work_type'], () => ({}));
   const estimate = useMemo(
     () =>
       maintenanceEstimate(db, {
@@ -86,7 +100,7 @@ export default function NewMaintenanceTicketScreen() {
         blockId: effBlockId,
         subBlokId: effSubBlokId,
         workerEmployeeId: workerId,
-        workType,
+        workType: effWorkType,
         areaHa,
         treeCount: trees,
         hk,
@@ -94,15 +108,16 @@ export default function NewMaintenanceTicketScreen() {
       }),
     // masterRev sengaja jadi dependency: hitung ulang saat master tersinkron.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db, workDate, effBlockId, effSubBlokId, workerId, workType, areaHa, trees, hk, materials, masterRev],
+    [db, workDate, effBlockId, effSubBlokId, workerId, effWorkType, areaHa, trees, hk, materials, masterRev],
   );
   const over = estimate.materials.some((m) => m.status === 'over');
-  const materialUsage = WORK_TYPE_MATERIALS[workType];
+  const materialUsage = theType?.materialUsage ?? 'none';
 
   /** Pekerjaan manual tidak memakai material: material jenis sebelumnya dibuang, seperti form ERP. */
-  const selectWorkType = (w: MaintenanceWorkType) => {
-    setWorkType(w);
-    if (WORK_TYPE_MATERIALS[w] === 'none') {
+  const selectWorkType = (w: MaintenanceWorkTypeRow) => {
+    setWorkType(w.code);
+    if (!w.allowsTrees) setTreated([]);
+    if (w.materialUsage === 'none') {
       setMaterials([]);
       setPicking(false);
     }
@@ -123,13 +138,14 @@ export default function NewMaintenanceTicketScreen() {
         subBlokId: effSubBlokId,
         gangId: effGangId,
         workerEmployeeId: workerId,
-        workType,
+        workType: effWorkType,
         areaHa,
         treeCount: trees,
         hk,
         weather,
         notes: notes.trim() || null,
         materials,
+        trees: treated,
         correctionOf: original?.mobileUuid ?? null,
       });
       if (!r.ok) {
@@ -151,26 +167,26 @@ export default function NewMaintenanceTicketScreen() {
   };
 
   const title = original ? t('maintenance.correction') : t('maintenance.new');
-  const missing = gangs.length === 0 ? 'noGang' : blocks.length === 0 ? 'noBlock' : null;
+  const missing = gangs.length === 0 ? 'noGang' : blocks.length === 0 ? 'noBlock' : workTypes.length === 0 ? 'noWorkType' : null;
   if (missing) {
     return (
       <Screen title={title} back>
         <Card padded>
-          <Txt>{t(`fertilization.${missing}`)}</Txt>
+          <Txt>{missing === 'noWorkType' ? t('maintenance.noWorkType') : t(`fertilization.${missing}`)}</Txt>
         </Card>
       </Screen>
     );
   }
 
-  const canSave = !!effGangId && !!effBlockId && !!effSubBlokId && !!workerId && estimate.workQty > 0 && !over;
+  const canSave = !!effGangId && !!effBlockId && !!effSubBlokId && !!workerId && !!theType && estimate.workQty > 0 && !over;
   const unpicked = products.filter((p) => !materials.some((m) => m.product_id === p.id));
   const steppers = {
     ha: <NumberStepper key="ha" label={t('maintenance.areaHa')} value={areaHa} onChange={(n) => setAreaHa(Math.max(0, n))} step={0.5} decimal large={estimate.unit === 'ha'} />,
     tree: <NumberStepper key="tree" label={t('maintenance.trees')} value={trees} onChange={(n) => setTrees(Math.max(0, Math.round(n)))} step={10} large={estimate.unit === 'tree'} />,
-    hk: <NumberStepper key="hk" label={t('maintenance.hk')} value={hk} onChange={(n) => setHk(Math.max(0, n))} step={0.5} decimal large={estimate.unit === 'hk'} />,
+    hk: <NumberStepper key="hk" label={t('maintenance.hk')} value={hk} onChange={(n) => setHk(Math.min(1, Math.max(0.5, Math.round(n * 2) / 2)))} step={0.5} decimal large={estimate.unit === 'hk'} />,
   };
   // Satuan dasar upah jenis perawatan ditampilkan paling atas.
-  const order = [estimate.unit, ...(['ha', 'tree', 'hk'] as const).filter((u) => u !== estimate.unit)];
+  const order = [...(estimate.unit ? [estimate.unit] : []), ...(['ha', 'tree', 'hk'] as const).filter((u) => u !== estimate.unit)];
 
   return (
     <Screen title={title} back>
@@ -219,13 +235,15 @@ export default function NewMaintenanceTicketScreen() {
 
       <SectionTitle>{t('maintenance.workType')}</SectionTitle>
       <View style={styles.grid}>
-        {MAINTENANCE_WORK_TYPES.map((w) => (
-          <Chip key={w} label={t(`maintenance.workTypes.${w}`)} selected={w === workType} onPress={() => selectWorkType(w)} />
+        {workTypes.map((w) => (
+          <Chip key={w.code} label={w.name} selected={w.code === theType?.code} onPress={() => selectWorkType(w)} />
         ))}
       </View>
-      <Txt variant="small" style={{ color: colors.textMuted }}>
-        {t(`maintenance.unitHint.${estimate.unit}`)}
-      </Txt>
+      {estimate.unit && (
+        <Txt variant="small" style={{ color: colors.textMuted }}>
+          {t(`maintenance.unitHint.${estimate.unit}`)}
+        </Txt>
+      )}
 
       <WorkerPicker workers={workers} selectedId={workerId} onSelect={setWorkerId} />
 
@@ -241,6 +259,19 @@ export default function NewMaintenanceTicketScreen() {
           </Txt>
         )}
       </Card>
+
+      {theType?.allowsTrees && (
+        <TreatedTrees
+          blockId={effBlockId}
+          blockCode={theBlock?.code ?? null}
+          value={treated}
+          onChange={(next) => {
+            setTreated(next);
+            // Tiket bersatuan pokok: jumlah pokok mengikuti daftar pokok yang diperlakukan.
+            if (theType.workUnit === 'tree' && next.length) setTrees(next.length);
+          }}
+        />
+      )}
 
       {materialUsage !== 'none' && <SectionTitle>{t('maintenance.materials')}</SectionTitle>}
       {materialUsage !== 'none' && estimate.materials.length === 0 && (
@@ -301,7 +332,7 @@ export default function NewMaintenanceTicketScreen() {
       <Card padded>
         <Txt variant="small" style={{ color: colors.textMuted }}>{t('maintenance.wage')}</Txt>
         <Txt style={{ fontSize: 24, fontWeight: '800', color: colors.success }}>{formatRupiah(estimate.wage)}</Txt>
-        {estimate.rateAmount != null ? (
+        {estimate.rateAmount != null && estimate.unit ? (
           <Txt variant="small" style={{ color: colors.textMuted }}>
             {t('maintenance.wageBasis', {
               qty: estimate.workQty,

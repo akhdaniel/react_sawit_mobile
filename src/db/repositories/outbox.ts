@@ -57,6 +57,8 @@ export const TX_PUSH_ORDER: readonly TransactionType[] = [
   // Seperti di server: permintaan material sebelum konfirmasi terimanya.
   'material_request',
   'material_receipt',
+  // Seperti di server: pendaftaran wajah tidak bergantung transaksi lain.
+  'face_enrollment',
   'daily_report',
   'approval_decision',
 ];
@@ -127,6 +129,7 @@ export function buildTxItem(
         row_no: f.rowNo,
         tree_no: f.treeNo,
         palm_tree_qr: f.palmTreeQr,
+        organism_id: f.organismId,
         lat: f.lat,
         lng: f.lng,
         photo_ids: f.photoIds,

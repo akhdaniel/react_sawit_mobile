@@ -194,6 +194,7 @@ describe('sync engine ↔ mock server', () => {
           rowNo: 3,
           treeNo: 9,
           palmTreeQr: null,
+          organismId: null,
           lat: null,
           lng: null,
           photoIds: [photoId],

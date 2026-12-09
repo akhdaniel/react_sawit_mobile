@@ -5,8 +5,10 @@
  * koreksi = baris baru dengan correction_of = mobile_uuid asal. Aturan ini dijaga oleh
  * trigger SQLite (lihat migrasi append_only_guards) dan oleh src/db/tx-status.ts.
  */
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
+import { FACE_STATUSES } from '../../sync/contract/transactions';
 import { TX_STATUSES } from '../tx-status';
 
 /** Kolom umum semua tabel transaksi. Dipanggil per tabel (builder kolom tidak boleh dibagi). */
@@ -50,6 +52,12 @@ export const attendance = sqliteTable(
     lateReason: text('late_reason'),
     photoId: text('photo_id'),
     outsideAfdeling: integer('outside_afdeling', { mode: 'boolean' }).notNull().default(false),
+    /** Hasil verifikasi wajah (mode Penanda); null = tidak diperiksa. */
+    faceStatus: text('face_status', { enum: FACE_STATUSES }),
+    faceScore: real('face_score'),
+    faceModelVersion: text('face_model_version'),
+    livenessPassed: integer('liveness_passed', { mode: 'boolean' }),
+    faceOverrideReason: text('face_override_reason'),
   },
   (t) => [
     index('attendance_date_employee_idx').on(t.workDate, t.employeeId),
@@ -165,6 +173,12 @@ export const fertilizationTicket = sqliteTable(
 );
 
 /** Baris material, disimpan dalam bentuk kontrak API (dikirim apa adanya). */
+/** Pokok yang diperlakukan (tiket pengendalian): QR pokok dipindai, atau rujukan temuan terbuka. */
+export interface MaintenanceTree {
+  palm_tree_qr: string | null;
+  finding_ref: string | null;
+}
+
 export interface MaintenanceMaterial {
   product_id: number;
   qty: number;
@@ -187,6 +201,7 @@ export const maintenanceTicket = sqliteTable(
     weather: text('weather', { enum: ['cerah', 'berawan', 'hujan_ringan', 'hujan_lebat'] }),
     notes: text('notes'),
     materials: text('materials', { mode: 'json' }).$type<MaintenanceMaterial[]>().notNull(),
+    trees: text('trees', { mode: 'json' }).$type<MaintenanceTree[]>().notNull().default(sql`'[]'`),
   },
   (t) => [
     index('maintenance_ticket_date_worker_idx').on(t.workDate, t.workerEmployeeId),
@@ -329,6 +344,7 @@ export const inspectionFinding = sqliteTable(
     rowNo: integer('row_no'),
     treeNo: integer('tree_no'),
     palmTreeQr: text('palm_tree_qr'),
+    organismId: integer('organism_id'),
     lat: real('lat'),
     lng: real('lng'),
     photoIds: text('photo_ids', { mode: 'json' }).$type<string[]>().notNull(),
@@ -412,6 +428,20 @@ export const materialReceipt = sqliteTable(
   (t) => [index('material_receipt_request_idx').on(t.requestUuid)],
 );
 
+/** Pendaftaran wajah pekerja (data wajah dihitung di HP; foto acuan ditautkan lewat tabel photo). */
+export const faceEnrollment = sqliteTable(
+  'face_enrollment',
+  {
+    ...txColumns(),
+    employeeId: integer('employee_id').notNull(),
+    modelVersion: text('model_version').notNull(),
+    embeddings: text('embeddings', { mode: 'json' }).$type<{ values: number[] }[]>().notNull(),
+    quality: real('quality'),
+    photoIds: text('photo_ids', { mode: 'json' }).$type<string[]>().notNull(),
+  },
+  (t) => [index('face_enrollment_employee_idx').on(t.employeeId), index('face_enrollment_status_idx').on(t.status)],
+);
+
 /** Persetujuan privasi pelacakan (setuju/menolak) per pengguna. */
 export const trackingConsent = sqliteTable('tracking_consent', {
   ...txColumns(),
@@ -462,6 +492,7 @@ export const transactionTables = {
   material_receipt: materialReceipt,
   tracking_consent: trackingConsent,
   track_batch: trackBatch,
+  face_enrollment: faceEnrollment,
 } as const;
 
 export type TransactionType = keyof typeof transactionTables;

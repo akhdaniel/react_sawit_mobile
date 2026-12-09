@@ -15,6 +15,8 @@ const extraSchema = z.object({
   workStartTime: z.string().regex(/^\d{2}:\d{2}$/).default('06:30'),
   /** Setelah jam ini tiket yang belum masuk SPB ditandai potensi restan. */
   restanCutoff: z.string().regex(/^\d{2}:\d{2}$/).default('16:00'),
+  /** Build uji coba verifikasi wajah: tampilkan layar Uji Wajah di Akun (EXPO_PUBLIC_FACE_TRIAL=1 saat build). */
+  faceTrial: z.boolean().default(process.env.EXPO_PUBLIC_FACE_TRIAL === '1'),
 });
 
 export type AppConfig = z.infer<typeof extraSchema>;

@@ -45,6 +45,7 @@ describe('outbox inspeksi', () => {
           rowNo: 4,
           treeNo: null,
           palmTreeQr: null,
+          organismId: null,
           lat: null,
           lng: null,
           photoIds: [findingPhoto],

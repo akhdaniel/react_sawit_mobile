@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 
-import { FERTILIZATION_METHODS, FINDING_SEVERITIES, INSPECTION_TYPES, isoDate, MAINTENANCE_WORK_TYPES } from './master';
+import { FERTILIZATION_METHODS, FINDING_SEVERITIES, INSPECTION_TYPES, isoDate } from './master';
 
 const id = z.int().positive();
 const uuid = z.uuid();
@@ -33,6 +33,10 @@ export const txMetaSchema = z.object({
 });
 export type TxMeta = z.infer<typeof txMetaSchema>;
 
+/** Hasil verifikasi wajah absensi (sama dengan pilihan Hasil Wajah ERP). */
+export const FACE_STATUSES = ['match', 'no_match', 'no_template', 'liveness_failed', 'skipped'] as const;
+export type FaceStatus = (typeof FACE_STATUSES)[number];
+
 export const attendancePayloadSchema = z
   .object({
     work_date: isoDate,
@@ -43,6 +47,12 @@ export const attendancePayloadSchema = z
     late_reason: z.string().nullable(),
     photo_id: uuid.nullable(),
     outside_afdeling: z.boolean(),
+    /** Hasil verifikasi wajah di HP (mode Penanda); kosong = tidak diperiksa. */
+    face_status: z.enum(FACE_STATUSES).nullable().optional(),
+    face_score: z.number().nullable().optional(),
+    face_model_version: z.string().nullable().optional(),
+    liveness_passed: z.boolean().nullable().optional(),
+    face_override_reason: z.string().nullable().optional(),
   })
   .refine((p) => p.att_status !== 'terlambat' || !!p.late_reason?.trim(), {
     message: 'alasan terlambat wajib diisi',
@@ -126,6 +136,10 @@ export const fertilizationTicketPayloadSchema = z.object({
 });
 
 export const maintenanceMaterialSchema = z.object({ product_id: id, qty: z.number().positive() });
+/** Pokok yang diperlakukan pada tiket pengendalian: QR pokok, atau rujukan temuan terbuka (finding_uuid / id:<ERP>). */
+export const maintenanceTreeSchema = z
+  .object({ palm_tree_qr: z.string().nullable(), finding_ref: z.string().nullable() })
+  .refine((t) => !!(t.palm_tree_qr || t.finding_ref), 'palm_tree_qr atau finding_ref wajib');
 
 /**
  * Tiket perawatan: satu pekerja per tiket, material sebagai baris tiket, seperti tiket perawatan ERP
@@ -137,13 +151,16 @@ export const maintenanceTicketPayloadSchema = z.object({
   sub_blok_id: id.nullable(),
   gang_id: id,
   worker_employee_id: id,
-  work_type: z.enum(MAINTENANCE_WORK_TYPES),
+  /** Kode master Jenis Perawatan. */
+  work_type: z.string().min(1),
   area_ha: z.number().nonnegative(),
   tree_count: count,
   hk: z.number().nonnegative(),
   weather: z.enum(WEATHERS).nullable(),
   notes: z.string().nullable(),
   materials: z.array(maintenanceMaterialSchema),
+  /** Opsional di server (HP lama tidak mengirim); hanya untuk jenis pengendalian hama/tikus/penyakit. */
+  trees: z.array(maintenanceTreeSchema),
 });
 
 /** @deprecated Diganti tiket perawatan (maintenance_ticket); tetap untuk transaksi lama yang belum terkirim. */
@@ -225,6 +242,8 @@ export const inspectionFindingSchema = z.object({
   row_no: count.nullable(),
   tree_no: count.nullable(),
   palm_tree_qr: z.string().nullable(),
+  /** Jenis hama/penyakit (master) untuk kategori hama/penyakit. */
+  organism_id: id.nullable(),
   lat: z.number().min(-90).max(90).nullable(),
   lng: z.number().min(-180).max(180).nullable(),
   photo_ids: z.array(uuid),
@@ -329,6 +348,15 @@ export const trackBatchPayloadSchema = z
   })
   .refine((p) => p.points.every((pt, i) => i === 0 || pt.t >= p.points[i - 1]!.t), { message: 'titik harus urut waktu', path: ['points'] });
 
+/** Pendaftaran wajah pekerja: data wajah dihitung di HP, disetujui HR estate di ERP. */
+export const faceEnrollmentPayloadSchema = z.object({
+  employee_id: id,
+  model_version: z.string().min(1),
+  embeddings: z.array(z.object({ values: z.array(z.number()).min(1) })).min(1).max(5),
+  quality: z.number().nonnegative().nullable(),
+  photo_ids: z.array(uuid).min(1),
+});
+
 export const txPayloadSchemas = {
   attendance: attendancePayloadSchema,
   assignment: assignmentPayloadSchema,
@@ -347,6 +375,7 @@ export const txPayloadSchemas = {
   material_receipt: materialReceiptPayloadSchema,
   tracking_consent: trackingConsentPayloadSchema,
   track_batch: trackBatchPayloadSchema,
+  face_enrollment: faceEnrollmentPayloadSchema,
 } as const;
 
 export type TxTypeName = keyof typeof txPayloadSchemas;
@@ -374,6 +403,7 @@ export const txItemSchema = z.discriminatedUnion('type', [
   itemOf('material_receipt'),
   itemOf('tracking_consent'),
   itemOf('track_batch'),
+  itemOf('face_enrollment'),
 ]);
 export type TxItem = z.infer<typeof txItemSchema>;
 
